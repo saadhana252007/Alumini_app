@@ -95,7 +95,10 @@ class _LoginViewState extends ConsumerState<LoginView> {
                       labelText: 'Password',
                       suffixIcon: IconButton(
                         icon: Icon(
-                            _obscure ? Icons.visibility : Icons.visibility_off),
+                          _obscure ? Icons.visibility : Icons.visibility_off,
+                          color: AppColors.gold,
+                        ),
+                        tooltip: _obscure ? 'Show password' : 'Hide password',
                         onPressed: () => setState(() => _obscure = !_obscure),
                       ),
                     ),

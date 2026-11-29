@@ -1,11 +1,4 @@
-project_id = "ism-edc-admin"
+project_id = "rfwddsrzanudnjmjmylj"
 
-[auth]
-# Administrator accounts are created only by the Super Admin (Edge Function).
-enable_signup = false
-
-[functions.send-notification]
-verify_jwt = true
-
-[functions.admin-create-user]
-verify_jwt = true
+[functions.alumni-register]
+verify_jwt = false
