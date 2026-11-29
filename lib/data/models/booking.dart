@@ -3,29 +3,84 @@ import 'json_helpers.dart';
 import 'tariff.dart';
 
 class RequestStatus {
-  static const pending = 'pending';
-  static const awaiting = 'awaiting_approval';
-  static const approved = 'approved';
-  static const rejected = 'rejected';
-  static const cancelled = 'cancelled';
-  static const completed = 'completed';
+  static const submitted = 'submitted';
+  static const pendingEdc = 'pending_edc';
+  static const pendingDean = 'pending_dean';
+  static const deanApproved = 'dean_approved';
+  static const confirmed = 'confirmed';
+  static const rejectedByEdc = 'rejected_by_edc';
+  static const rejectedByDean = 'rejected_by_dean';
+  static const cancelledByUser = 'cancelled_by_user';
+  static const checkedIn = 'checked_in';
+  static const checkedOut = 'checked_out';
 
-  static String label(String s) => requestStatuses[s] ?? s;
+  // Legacy mappings for backwards compatibility
+  static const pending = 'pending_edc';
+  static const awaiting = 'pending_dean';
+  static const approved = 'confirmed';
+  static const rejected = 'rejected_by_edc';
+  static const cancelled = 'cancelled_by_user';
+  static const completed = 'checked_out';
 
-  static bool isOpen(String s) => s == pending || s == awaiting;
-
-  /// Mirrors the guard trigger in the database.
-  static bool canTransition(String from, String to) {
-    switch (from) {
-      case pending:
-        return {awaiting, approved, rejected, cancelled}.contains(to);
-      case awaiting:
-        return {approved, rejected, cancelled}.contains(to);
-      case approved:
-        return {completed, cancelled}.contains(to);
+  static String label(String s) {
+    switch (s) {
+      case 'submitted':
+        return 'Submitted';
+      case 'pending':
+      case 'pending_edc':
+        return 'Pending EDC';
+      case 'awaiting_approval':
+      case 'pending_dean':
+        return 'Pending Dean';
+      case 'dean_approved':
+        return 'Dean Approved';
+      case 'approved':
+      case 'confirmed':
+        return 'Confirmed';
+      case 'rejected':
+      case 'rejected_by_edc':
+        return 'Rejected by EDC';
+      case 'rejected_by_dean':
+        return 'Rejected by Dean';
+      case 'cancelled':
+      case 'cancelled_by_user':
+        return 'Cancelled';
+      case 'checked_in':
+        return 'Checked In';
+      case 'completed':
+      case 'checked_out':
+        return 'Checked Out';
       default:
-        return false;
+        return requestStatuses[s] ?? s;
     }
+  }
+
+  static bool isOpen(String s) =>
+      s == submitted ||
+      s == pendingEdc ||
+      s == pending ||
+      s == pendingDean ||
+      s == awaiting ||
+      s == deanApproved;
+
+  /// Mirrors the 3-stage approval state machine in the database.
+  static bool canTransition(String from, String to) {
+    if (from == submitted || from == pendingEdc || from == 'pending') {
+      return {pendingDean, 'awaiting_approval', rejectedByEdc, 'rejected', confirmed, 'approved', cancelledByUser, 'cancelled'}.contains(to);
+    }
+    if (from == pendingDean || from == 'awaiting_approval') {
+      return {deanApproved, 'approved', confirmed, rejectedByDean, 'rejected', cancelledByUser, 'cancelled'}.contains(to);
+    }
+    if (from == deanApproved) {
+      return {confirmed, 'approved', rejectedByEdc, 'rejected', cancelledByUser, 'cancelled'}.contains(to);
+    }
+    if (from == confirmed || from == 'approved') {
+      return {checkedIn, checkedOut, 'completed', cancelledByUser, 'cancelled'}.contains(to);
+    }
+    if (from == checkedIn) {
+      return {checkedOut, 'completed'}.contains(to);
+    }
+    return false;
   }
 }
 
@@ -78,6 +133,20 @@ class BookingRequest {
     this.allottedRoomNo,
     this.rejectionReason,
     this.estimatedAmount,
+    this.facilityType = 'edc',
+    this.bookedForType = 'self',
+    this.guestName,
+    this.guestEmail,
+    this.guestPhone,
+    this.guestRelationship,
+    this.bookingCause,
+    this.guestIdType,
+    this.guestIdNumber,
+    this.guestOrg,
+    this.guestCountAdults = 1,
+    this.guestCountChildren = 0,
+    this.reportingDateTime,
+    this.reportingInstructions,
   });
 
   final String id;
@@ -118,6 +187,30 @@ class BookingRequest {
   final String? rejectionReason;
   final double? estimatedAmount;
   final DateTime createdAt;
+  final String facilityType; // 'edc' or 'senior_academic_hostel'
+  final String bookedForType; // 'self' or 'other'
+  final String? guestName;
+  final String? guestEmail;
+  final String? guestPhone;
+  final String? guestRelationship;
+  final String? bookingCause;
+  final String? guestIdType;
+  final String? guestIdNumber;
+  final String? guestOrg;
+  final int guestCountAdults;
+  final int guestCountChildren;
+  final String? reportingDateTime;
+  final String? reportingInstructions;
+
+  bool get isBookedForSomeoneElse =>
+      bookedForType == 'other' || bookedForType == 'someone_else';
+
+  bool get isSah =>
+      facilityType == 'sah' || facilityType == 'senior_academic_hostel';
+
+  String get facilityName => isSah
+      ? 'Senior Academic Hostel (SAH)'
+      : 'Executive Development Centre (EDC)';
 
   String get categoryLabel =>
       subCategory.isEmpty ? category : '$category($subCategory)';
@@ -163,6 +256,20 @@ class BookingRequest {
         rejectionReason: m['rejection_reason'] as String?,
         estimatedAmount: parseNum(m['estimated_amount']),
         createdAt: parseDt(m['created_at']),
+        facilityType: str(m['facility_type'], 'edc'),
+        bookedForType: str(m['booked_for_type'], 'self'),
+        guestName: m['guest_name'] as String?,
+        guestEmail: m['guest_email'] as String?,
+        guestPhone: m['guest_phone'] as String?,
+        guestRelationship: m['guest_relationship'] as String?,
+        bookingCause: m['booking_cause'] as String?,
+        guestIdType: m['guest_id_type'] as String?,
+        guestIdNumber: m['guest_id_number'] as String?,
+        guestOrg: m['guest_org'] as String?,
+        guestCountAdults: (m['guest_count_adults'] as num?)?.toInt() ?? 1,
+        guestCountChildren: (m['guest_count_children'] as num?)?.toInt() ?? 0,
+        reportingDateTime: m['reporting_date_time'] as String?,
+        reportingInstructions: m['reporting_instructions'] as String?,
       );
 }
 

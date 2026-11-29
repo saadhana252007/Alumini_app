@@ -43,7 +43,7 @@ class AdminActionsViewModel extends BusyNotifier {
   }) =>
       run(() async {
         if (!RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(email.trim())) {
-          throw Exception('Enter a valid e-mail address.');
+          throw Exception('Please enter a valid email ID.');
         }
         if (fullName.trim().length < 3) throw Exception('Enter the full name.');
         if (password.length < 12) {

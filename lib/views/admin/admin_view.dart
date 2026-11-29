@@ -202,8 +202,10 @@ class _AddAdminDialogState extends State<_AddAdminDialog> {
             TextField(
                 controller: _email,
                 keyboardType: TextInputType.emailAddress,
-                decoration:
-                    const InputDecoration(labelText: 'Institute e-mail')),
+                decoration: const InputDecoration(
+                  labelText: 'Email ID',
+                  hintText: 'Enter email ID',
+                )),
             const SizedBox(height: 12),
             DropdownButtonFormField<String>(
               value: _role,

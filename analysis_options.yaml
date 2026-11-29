@@ -4,6 +4,9 @@ analyzer:
     - android/**
     - web/**
     - windows/**
+  errors:
+    deprecated_member_use: ignore
+    curly_braces_in_flow_control_structures: ignore
 include: package:flutter_lints/flutter.yaml
 
 linter:

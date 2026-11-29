@@ -15,7 +15,7 @@ class ReceiptPdfService {
   Future<String> download(RequestDetail d) async {
     final bytes = await build(d);
     return saveBytes(
-      fileName: 'receipt-${d.request.reference}.pdf',
+      fileName: 'booking-confirmation-${d.request.reference}.pdf',
       bytes: bytes,
       mimeType: 'application/pdf',
     );
@@ -26,7 +26,7 @@ class ReceiptPdfService {
         child:
             pw.Row(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
           pw.SizedBox(
-              width: 120,
+              width: 140,
               child: pw.Text(k,
                   style: pw.TextStyle(fontSize: 9, color: PdfColors.grey700))),
           pw.Expanded(
@@ -49,16 +49,18 @@ class ReceiptPdfService {
     final rc = d.receipt;
     final b = rc?.breakdown;
     final doc = pw.Document(
-        title: 'Booking receipt ${r.reference}',
-        author: 'IIT (ISM) Dhanbad - EDC');
+        title: 'Booking confirmation ${r.reference}',
+        author: 'IIT (ISM) Dhanbad - Executive Development Centre');
+
+    final isConfirmed = r.status == RequestStatus.confirmed || r.status == RequestStatus.approved;
 
     doc.addPage(
       pw.MultiPage(
         pageFormat: PdfPageFormat.a4,
         margin: const pw.EdgeInsets.all(36),
         footer: (ctx) => pw.Text(
-          'Computer-generated prototype receipt. Any payment shown is SIMULATED - '
-          'no real money has been transferred. Page ${ctx.pageNumber} of ${ctx.pagesCount}.',
+          'Computer-generated confirmation & receipt. Page ${ctx.pageNumber} of ${ctx.pagesCount}. '
+          'Valid photo ID required at reception.',
           style: const pw.TextStyle(fontSize: 7.5),
         ),
         build: (ctx) => [
@@ -70,41 +72,80 @@ class ReceiptPdfService {
                       fontSize: 13,
                       fontWeight: pw.FontWeight.bold,
                       color: _navy)),
-              pw.Text('Executive Development Centre',
+              pw.Text(r.facilityName,
                   style: const pw.TextStyle(fontSize: 10)),
               pw.SizedBox(height: 4),
-              pw.Text('ACCOMMODATION BOOKING RECEIPT',
+              pw.Text('ACCOMMODATION BOOKING CONFIRMATION & RECEIPT',
                   style: pw.TextStyle(
                       fontSize: 12,
                       fontWeight: pw.FontWeight.bold,
                       color: _gold)),
+              if (isConfirmed) ...[
+                pw.SizedBox(height: 6),
+                pw.Container(
+                  padding: const pw.EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+                  decoration: pw.BoxDecoration(
+                    color: PdfColor.fromInt(0xFFF3EBD3),
+                    borderRadius: const pw.BorderRadius.all(pw.Radius.circular(4)),
+                    border: pw.Border.all(color: _gold, width: 1),
+                  ),
+                  child: pw.Text(
+                    'Your room has been booked.',
+                    style: pw.TextStyle(
+                      fontSize: 11,
+                      fontWeight: pw.FontWeight.bold,
+                      color: _navy,
+                    ),
+                  ),
+                ),
+              ],
             ]),
           ),
           pw.Divider(color: _gold, thickness: 1.4),
           _kv('Receipt no.', rc?.receiptNo ?? '-'),
           _kv('Booking reference', r.reference),
-          _kv('Issued on', fmtDateTime(rc?.issuedAt)),
+          _kv('Issued on', fmtDateTime(rc?.issuedAt ?? r.createdAt)),
           _kv('Booking status', RequestStatus.label(r.status)),
-          _section('Visitor & booking'),
-          _kv('Visitor', r.visitorName),
-          _kv('Organisation', r.organization ?? '-'),
-          _kv('Nationality', humanize(r.nationality)),
-          _kv('Purpose', humanize(r.purpose)),
+          _section('Guest & Booker Details'),
+          if (r.isBookedForSomeoneElse) ...[
+            _kv('Guest Name', r.guestName ?? r.visitorName),
+            _kv('Guest Mobile', r.guestPhone ?? '-'),
+            _kv('Guest Email', r.guestEmail ?? '-'),
+            _kv('Relationship', humanize(r.guestRelationship ?? '-')),
+            _kv('Booking Reason / Cause', r.bookingCause ?? '-'),
+            _kv('Booked by Alumnus', '${r.visitorName} (${r.organization ?? "Alumnus"})'),
+          ] else ...[
+            _kv('Guest / Alumnus', r.visitorName),
+            _kv('Mobile', r.mobile),
+            _kv('Email', r.email ?? '-'),
+            _kv('Purpose', humanize(r.purpose)),
+          ],
+          _kv('Facility', r.facilityName),
           _kv('Visitor category',
               visitorCategories[r.category]?.split(' - ').first ?? r.category),
           _kv('Room type', roomTypes[r.roomType] ?? r.roomType),
-          _kv('Rooms / persons',
+          _kv('Rooms / guests',
               '${r.numRooms} room(s), ${r.personsLodging} person(s) lodging'),
-          _kv('Allotted room no.', r.allottedRoomNo ?? '-'),
+          _kv('Allotted room no.', r.allottedRoomNo ?? 'To be allotted at reception'),
           _kv('Arrival', fmtDateTime(r.arrivalAt)),
           _kv('Departure', fmtDateTime(r.departureAt)),
           _kv('Bills settled by',
               'Lodging: ${billingParties[r.lodgingBilledTo] ?? r.lodgingBilledTo}; Food: ${billingParties[r.foodBilledTo] ?? r.foodBilledTo}'),
-          _kv('Indenter',
-              '${r.indenterName}${r.indenterDepartment == null ? '' : ', ${r.indenterDepartment}'}'),
-          _section('Charges'),
+          
+          _section('Reporting Guidelines & Working Hours'),
+          _kv('Reporting Time', r.reportingDateTime ?? fmtDateTime(r.arrivalAt)),
+          _kv('Instructions', r.reportingInstructions ??
+              'Please report at the ${r.facilityName} reception with valid government photo ID card.'),
+          _kv('Reception Working Hours', r.facilityType == 'senior_academic_hostel'
+              ? '08:00 AM - 09:00 PM'
+              : '09:00 AM - 08:00 PM'),
+          _kv('Reception Contact', r.facilityType == 'senior_academic_hostel'
+              ? '+91-326-2235100 / sah@iitism.ac.in'
+              : '+91-326-2235000 / edc@iitism.ac.in'),
+
+          _section('Charges & Tariff Breakdown'),
           if (b == null)
-            pw.Text('No receipt has been issued yet.',
+            pw.Text('Tariff estimated: ${r.estimatedAmount != null ? fmtMoney(r.estimatedAmount!) : "As applicable"}',
                 style: const pw.TextStyle(fontSize: 9))
           else ...[
             _kv('Billable days', '${b.days}'),
@@ -136,18 +177,24 @@ class ReceiptPdfService {
                 child: pw.Text(b.note!, style: const pw.TextStyle(fontSize: 8)),
               ),
           ],
-          _section('Approval trail'),
+          _section('Approval Trail'),
           pw.TableHelper.fromTextArray(
             headers: const ['Stage', 'Authority', 'Decision', 'By', 'On'],
-            data: d.steps
-                .map((s) => [
-                      '${s.stageOrder}. ${s.stageName}',
-                      s.authorityLabel,
-                      humanize(s.status),
-                      s.decidedByName ?? '-',
-                      fmtDateTime(s.decidedAt),
-                    ])
-                .toList(),
+            data: d.steps.isEmpty
+                ? [
+                    ['1. Submission', 'Alumnus', 'Submitted', r.visitorName, fmtDateTime(r.createdAt)],
+                    ['2. EDC Review', 'EDC Admin', isConfirmed ? 'Approved' : 'Pending', 'Admin', '-'],
+                    ['3. Dean Review', 'Dean Admin', isConfirmed ? 'Approved' : 'Pending', 'Dean', '-'],
+                  ]
+                : d.steps
+                    .map((s) => [
+                          '${s.stageOrder}. ${s.stageName}',
+                          s.authorityLabel,
+                          humanize(s.status),
+                          s.decidedByName ?? '-',
+                          fmtDateTime(s.decidedAt),
+                        ])
+                    .toList(),
             headerStyle: pw.TextStyle(
                 fontSize: 8,
                 fontWeight: pw.FontWeight.bold,
@@ -156,20 +203,10 @@ class ReceiptPdfService {
             cellStyle: const pw.TextStyle(fontSize: 8),
             border: pw.TableBorder.all(color: PdfColors.grey400, width: 0.4),
           ),
-          _section('Payment (prototype simulation)'),
-          if (d.payments.isEmpty)
-            pw.Text('No payment recorded.',
-                style: const pw.TextStyle(fontSize: 9))
-          else
-            ...d.payments.map((p) => _kv(
-                  fmtDateTime(p.createdAt),
-                  '${p.isSuccess ? 'SIMULATED payment recorded' : 'SIMULATED payment failed'}: '
-                  '${fmtMoney(p.amount)} via ${humanize(p.method)} (ref ${p.reference})',
-                )),
           pw.SizedBox(height: 10),
           pw.Text(
-            'Bookings are provisional and subject to availability. Check-in/check-out: 24 hrs. '
-            'Consumption of narcotics/alcohol is strictly prohibited in EDC premises.',
+            'Bookings are subject to institutional guidelines and room availability. '
+            'Consumption of alcohol or tobacco is strictly prohibited within campus accommodations.',
             style: const pw.TextStyle(fontSize: 8),
           ),
         ],

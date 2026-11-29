@@ -133,11 +133,59 @@ class _Body extends ConsumerWidget {
     return ListView(padding: const EdgeInsets.only(bottom: 32), children: [
       SectionCard(
         title: r.reference,
-        trailing: StatusChip(r.status),
+        trailing: Wrap(
+          spacing: 8,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+              decoration: BoxDecoration(
+                color: r.isSah
+                    ? const Color(0xFFC9A24B).withAlpha(40)
+                    : const Color(0xFF0B2545).withAlpha(25),
+                borderRadius: BorderRadius.circular(6),
+                border: Border.all(
+                  color: r.isSah
+                      ? const Color(0xFFC9A24B)
+                      : const Color(0xFF0B2545),
+                  width: 0.8,
+                ),
+              ),
+              child: Text(
+                r.isSah ? 'SAH' : 'EDC',
+                style: TextStyle(
+                  fontWeight: FontWeight.w800,
+                  fontSize: 11,
+                  color: r.isSah
+                      ? const Color(0xFF8E6A1B)
+                      : const Color(0xFF0B2545),
+                ),
+              ),
+            ),
+            if (r.isBookedForSomeoneElse)
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFF3EFE6),
+                  borderRadius: BorderRadius.circular(6),
+                  border: Border.all(color: const Color(0xFFC9A24B), width: 0.8),
+                ),
+                child: const Text(
+                  'Guest Stay',
+                  style: TextStyle(
+                    fontWeight: FontWeight.w800,
+                    fontSize: 11,
+                    color: Color(0xFF0B2545),
+                  ),
+                ),
+              ),
+            StatusChip(r.status),
+          ],
+        ),
         accent: true,
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text(
-              '${r.visitorName} - Category ${r.categoryLabel} - ${roomTypes[r.roomType]}',
+              '${r.isBookedForSomeoneElse ? "${r.guestName} (Guest) · Booked by ${r.visitorName}" : r.visitorName} - ${r.facilityName} - Category ${r.categoryLabel} - ${roomTypes[r.roomType]}',
               style: const TextStyle(fontWeight: FontWeight.w600)),
           if (r.status == RequestStatus.rejected && r.rejectionReason != null)
             Padding(
@@ -189,9 +237,26 @@ class _Body extends ConsumerWidget {
             ),
         ]),
       ),
+      if (r.isBookedForSomeoneElse)
+        SectionCard(
+          title: 'Guest Details (Booked for Someone Else by Alumnus)',
+          accent: true,
+          child: KvGrid([
+            ('Guest Name', r.guestName ?? '-'),
+            ('Relationship to Alumnus', r.guestRelationship ?? '-'),
+            ('Guest Mobile', r.guestPhone ?? '-'),
+            ('Guest Email', r.guestEmail ?? '-'),
+            ('Stated Purpose / Cause', r.bookingCause ?? '-'),
+            ('ID Verification', '${r.guestIdType ?? "ID"}: ${r.guestIdNumber ?? "-"}'),
+            ('Booked by Alumnus', '${r.visitorName} (${r.mobile})'),
+            ('Responsibility', 'Confirmed by Alumnus for guest stay conduct'),
+          ]),
+        ),
       SectionCard(
         title: 'Visitor & booking details (entered by visitor/office)',
         child: KvGrid([
+          ('Campus Facility', r.facilityName),
+          ('Booked For', r.isBookedForSomeoneElse ? 'Guest (${r.guestName})' : 'Self (Alumnus)'),
           ('Name', r.visitorName),
           ('Organisation', r.organization ?? ''),
           ('Address', r.address),

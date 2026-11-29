@@ -28,7 +28,7 @@ class _LoginViewState extends ConsumerState<LoginView> {
     if (!_form.currentState!.validate()) return;
     final o = await ref
         .read(loginViewModelProvider.notifier)
-        .submit(_email.text, _password.text);
+        .submit(_email.text.trim().toLowerCase(), _password.text);
     if (!mounted) return;
     if (!o.ok) showError(context, o.error!);
   }
@@ -68,12 +68,22 @@ class _LoginViewState extends ConsumerState<LoginView> {
                   TextFormField(
                     controller: _email,
                     keyboardType: TextInputType.emailAddress,
-                    autofillHints: const [AutofillHints.username],
-                    decoration:
-                        const InputDecoration(labelText: 'e-mail'),
-                    validator: (v) => (v == null || !v.contains('@'))
-                        ? 'Enter your e-mail'
-                        : null,
+                    autofillHints: const [
+                      AutofillHints.email,
+                      AutofillHints.username,
+                    ],
+                    decoration: const InputDecoration(
+                      labelText: 'Email ID',
+                      hintText: 'Enter your email ID',
+                    ),
+                    validator: (v) {
+                      final val = v?.trim() ?? '';
+                      if (val.isEmpty ||
+                          !RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(val)) {
+                        return 'Please enter a valid email ID';
+                      }
+                      return null;
+                    },
                   ),
                   const SizedBox(height: 14),
                   TextFormField(

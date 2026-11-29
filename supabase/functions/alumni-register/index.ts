@@ -1,5 +1,5 @@
 // Supabase Edge Function: alumni-register
-// Enforces strict identity rules, duplicate detection, and insert-only profile creation.
+// Enforces strict identity rules, duplicate detection, atomic creation, and insert-only profile creation.
 
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.21.0";
@@ -9,7 +9,7 @@ const corsHeaders = {
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
 };
 
-// Rate limiter: max 10 registration attempts per IP per hour
+// Rate limiter: max 15 registration attempts per IP per hour
 const ipAttempts = new Map<string, { count: number; resetAt: number }>();
 
 function checkRateLimit(ip: string): boolean {
@@ -19,14 +19,14 @@ function checkRateLimit(ip: string): boolean {
     ipAttempts.set(ip, { count: 1, resetAt: now + 3600 * 1000 });
     return true;
   }
-  if (record.count >= 10) {
+  if (record.count >= 15) {
     return false;
   }
   record.count++;
   return true;
 }
 
-// Helper normalizers
+// Normalizers
 function normalizeEmail(email?: string): string {
   return (email || "").trim().toLowerCase();
 }
@@ -82,33 +82,45 @@ serve(async (req) => {
     );
   }
 
+  let createdAuthUserId: string | null = null;
+  let supabaseAdmin: any = null;
+
   try {
-    const supabaseAdmin = createClient(
+    supabaseAdmin = createClient(
       Deno.env.get("SUPABASE_URL") ?? "",
       Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? ""
     );
 
     const body = await req.json();
-    const {
-      email,
-      password,
-      fullName,
-      admissionNo,
-      contactNo,
-      whatsappNo,
-      departmentId,
-      batchYear,
-      currentPosition,
-      organisation,
-      addressLine,
-      city,
-      state,
-      country,
-      pincode,
-      photoUrl,
-    } = body;
 
-    // Basic payload validations
+    // Support both camelCase and snake_case robustly
+    const email = body.email;
+    const password = body.password;
+    const fullName = body.fullName ?? body.full_name;
+    const admissionNo = body.admissionNo ?? body.admission_no;
+    const contactNo = body.contactNo ?? body.contact_no;
+    const whatsappNo = body.whatsappNo ?? body.whatsapp_no;
+    const departmentId = body.departmentId ?? body.department_id;
+    const courseId = body.courseId ?? body.course_id;
+    const branchId = body.branchId ?? body.branch_id;
+    const courseCustom = body.courseCustom ?? body.course_custom;
+    const branchCustom = body.branchCustom ?? body.branch_custom;
+    const branchYearsOffered = body.branchYearsOffered ?? body.branch_years_offered;
+    const altEmail = body.altEmail ?? body.alt_email;
+    const altPhone = body.altPhone ?? body.alt_phone ?? body.alt_phone_e164;
+    const isRetired = body.isRetired ?? body.is_retired ?? false;
+    const retirementYear = body.retirementYear ?? body.retirement_year;
+    const batchYear = body.batchYear ?? body.batch_year;
+    const currentPosition = body.currentPosition ?? body.current_position;
+    const organisation = body.organisation ?? body.organisation;
+    const addressLine = body.addressLine ?? body.address_line;
+    const city = body.city ?? body.city;
+    const state = body.state ?? body.state;
+    const country = body.country ?? body.country ?? "India";
+    const pincode = body.pincode ?? body.pincode;
+    const photoUrl = body.photoUrl ?? body.photo_url;
+
+    // Required fields check
     if (!email || !password || !fullName || !contactNo) {
       return new Response(
         JSON.stringify({
@@ -125,17 +137,62 @@ serve(async (req) => {
     const admNorm = normalizeAdmissionNo(admissionNo);
     const nameClean = (fullName || "").trim();
     const whatsappClean = normalizePhone(whatsappNo || contactNo);
-    const parsedBatch = batchYear ? parseInt(batchYear) : null;
+    const altEmailNorm = altEmail ? normalizeEmail(altEmail) : null;
+    const altPhoneE164 = altPhone ? normalizePhone(altPhone) : null;
+    const parsedBatch = batchYear ? parseInt(batchYear.toString(), 10) : null;
+    const parsedRetirement = retirementYear ? parseInt(retirementYear.toString(), 10) : null;
+
+    // Batch Year validation: 1930 to current year
+    const currentYear = new Date().getFullYear();
+    if (parsedBatch) {
+      if (parsedBatch < 1930 || parsedBatch > currentYear) {
+        return new Response(
+          JSON.stringify({
+            ok: false,
+            code: "VALIDATION_ERROR",
+            field: "batch_year",
+            message: `Please select a year between 1930 and ${currentYear}`,
+          }),
+          { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+        );
+      }
+    }
+
+    // Alternate Email must not equal primary email
+    if (altEmailNorm && altEmailNorm === emailNorm) {
+      return new Response(
+        JSON.stringify({
+          ok: false,
+          code: "VALIDATION_ERROR",
+          field: "alt_email",
+          message: "Alternate email cannot be the same as your primary email.",
+        }),
+        { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
+    }
+
+    // Alternate Phone must not equal primary phone
+    if (altPhoneE164 && altPhoneE164 === phoneE164) {
+      return new Response(
+        JSON.stringify({
+          ok: false,
+          code: "VALIDATION_ERROR",
+          field: "alt_phone",
+          message: "Alternate phone cannot be the same as your primary phone.",
+        }),
+        { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
+    }
 
     // =========================================================================
     // AUTHORITATIVE DECISION FLOW (Evaluated in strict order)
     // =========================================================================
 
-    // 1. EMAIL_EXISTS
+    // 1. EMAIL_EXISTS (Primary Email)
     const { data: emailMatch } = await supabaseAdmin
       .from("profiles")
       .select("id, email")
-      .or(`email_normalized.eq.${emailNorm},email.ilike.${emailNorm}`)
+      .or(`email_normalized.eq.${emailNorm},email.ilike.${emailNorm},alt_email_normalized.eq.${emailNorm}`)
       .maybeSingle();
 
     if (emailMatch) {
@@ -150,11 +207,11 @@ serve(async (req) => {
       );
     }
 
-    // 2. PHONE_EXISTS
+    // 2. PHONE_EXISTS (Primary Contact Phone)
     const { data: phoneMatch } = await supabaseAdmin
       .from("profiles")
       .select("id, email, contact_no, contact_e164")
-      .or(`contact_e164.eq.${phoneE164},contact_no.eq.${contactNo.trim()}`)
+      .or(`contact_e164.eq.${phoneE164},contact_no.eq.${contactNo.trim()},alt_phone_e164.eq.${phoneE164}`)
       .maybeSingle();
 
     if (phoneMatch) {
@@ -171,7 +228,49 @@ serve(async (req) => {
       );
     }
 
-    // 3. ADMISSION_NO_CLAIMED (Only checked if admissionNo was provided)
+    // 3. ALT_EMAIL_EXISTS
+    if (altEmailNorm) {
+      const { data: altEmailMatch } = await supabaseAdmin
+        .from("profiles")
+        .select("id, email")
+        .or(`email_normalized.eq.${altEmailNorm},alt_email_normalized.eq.${altEmailNorm}`)
+        .maybeSingle();
+
+      if (altEmailMatch) {
+        return new Response(
+          JSON.stringify({
+            ok: false,
+            code: "ALT_EMAIL_EXISTS",
+            field: "alt_email",
+            message: "This alternate email is already linked to an existing account.",
+          }),
+          { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+        );
+      }
+    }
+
+    // 4. ALT_PHONE_EXISTS
+    if (altPhoneE164) {
+      const { data: altPhoneMatch } = await supabaseAdmin
+        .from("profiles")
+        .select("id, email")
+        .or(`contact_e164.eq.${altPhoneE164},alt_phone_e164.eq.${altPhoneE164}`)
+        .maybeSingle();
+
+      if (altPhoneMatch) {
+        return new Response(
+          JSON.stringify({
+            ok: false,
+            code: "ALT_PHONE_EXISTS",
+            field: "alt_phone",
+            message: "This alternate phone number is already linked to an existing account.",
+          }),
+          { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+        );
+      }
+    }
+
+    // 5. ADMISSION_NO_CLAIMED (Only checked if admissionNo was provided)
     if (admNorm) {
       const { data: admMatch } = await supabaseAdmin
         .from("profiles")
@@ -194,23 +293,28 @@ serve(async (req) => {
       }
     }
 
-    // 4. SOFT MATCH: Name + Department + Batch Year all match
-    // Name alone is NEVER a key. But if all 3 match with different email & phone,
-    // we allow registration but flag for admin review.
+    // 6. SOFT MATCH: Name + Course/Dept + Branch + Batch Year all match
     let possibleDuplicateOf: string | null = null;
     let duplicateReviewStatus: "none" | "pending" = "none";
     let verificationStatus = "pending";
 
-    if (departmentId && parsedBatch) {
-      const { data: softMatches } = await supabaseAdmin
+    if (parsedBatch) {
+      let query = supabaseAdmin
         .from("profiles")
-        .select("id, full_name, department_id, batch_year")
-        .eq("department_id", departmentId)
+        .select("id, full_name, department_id, course_id, branch_id, batch_year")
         .eq("batch_year", parsedBatch);
+
+      if (branchId) {
+        query = query.eq("branch_id", branchId);
+      } else if (departmentId) {
+        query = query.eq("department_id", departmentId);
+      }
+
+      const { data: softMatches } = await query;
 
       if (softMatches && softMatches.length > 0) {
         const exactNameSoftMatch = softMatches.find(
-          (p) =>
+          (p: any) =>
             p.full_name &&
             p.full_name.trim().toLowerCase() === nameClean.toLowerCase()
         );
@@ -222,8 +326,7 @@ serve(async (req) => {
       }
     }
 
-    // 5. NO DUPLICATE / CLEAN REGISTRATION
-    // Check auto-verification against alumni_registry (if not flagged as duplicate)
+    // Auto-verify if admission number is authenticated in the official registry
     if (!possibleDuplicateOf && admNorm) {
       const { data: regMatch } = await supabaseAdmin
         .from("alumni_registry")
@@ -232,16 +335,16 @@ serve(async (req) => {
         .maybeSingle();
 
       if (regMatch) {
-        // Auto-verify if admission number is authenticated in the official registry
         verificationStatus = "verified";
       }
     }
 
-    // =========================================================================
-    // EXECUTION: Create Auth User & INSERT INTO PROFILES (Insert only!)
-    // =========================================================================
+    // Custom branch review status
+    const branchReviewStatus = branchCustom || courseCustom ? "pending" : "none";
 
-    // Create Supabase Auth user
+    // =========================================================================
+    // ATOMIC EXECUTION: Create Auth User & Insert Profile
+    // =========================================================================
     const { data: authData, error: authError } = await supabaseAdmin.auth.admin.createUser({
       email: emailNorm,
       password: password,
@@ -265,11 +368,11 @@ serve(async (req) => {
       );
     }
 
-    const userId = authData.user.id;
+    createdAuthUserId = authData.user.id;
 
-    // Profile insertion: MUST BE INSERT ONLY. Never upsert!
+    // Profile insertion: INSERT ONLY.
     const { error: profileError } = await supabaseAdmin.from("profiles").insert({
-      id: userId,
+      id: createdAuthUserId,
       full_name: nameClean,
       email: emailNorm,
       email_normalized: emailNorm,
@@ -280,8 +383,20 @@ serve(async (req) => {
       contact_no: phoneE164,
       contact_e164: phoneE164,
       whatsapp_no: whatsappClean,
+      alt_email: altEmailNorm,
+      alt_email_normalized: altEmailNorm,
+      alt_phone_e164: altPhoneE164,
+      alt_email_verified: false,
       department_id: departmentId || null,
+      course_id: courseId || null,
+      branch_id: branchId || null,
+      course_custom: courseCustom?.trim() || null,
+      branch_custom: branchCustom?.trim() || null,
+      branch_years_offered: branchYearsOffered?.trim() || null,
+      branch_review_status: branchReviewStatus,
       batch_year: parsedBatch,
+      is_retired: Boolean(isRetired),
+      retirement_year: parsedRetirement,
       current_position: currentPosition?.trim() || null,
       organisation: organisation?.trim() || null,
       address_line: addressLine?.trim() || null,
@@ -297,10 +412,10 @@ serve(async (req) => {
     });
 
     if (profileError) {
-      // Rollback auth user
-      await supabaseAdmin.auth.admin.deleteUser(userId);
+      // Atomic rollback of Auth user
+      await supabaseAdmin.auth.admin.deleteUser(createdAuthUserId);
+      createdAuthUserId = null;
 
-      // Handle race condition on unique index (Postgres 23505)
       if (profileError.code === "23505" || profileError.message.includes("unique")) {
         if (profileError.message.includes("email")) {
           return new Response(
@@ -341,9 +456,9 @@ serve(async (req) => {
       );
     }
 
-    // Log registration in user activity
+    // Log registration in activity log
     await supabaseAdmin.from("user_activity_log").insert({
-      user_id: userId,
+      user_id: createdAuthUserId,
       action_type: "registration",
       title: "Welcome to the IIT (ISM) Alumni Family",
       description: possibleDuplicateOf
@@ -354,7 +469,7 @@ serve(async (req) => {
     return new Response(
       JSON.stringify({
         ok: true,
-        userId: userId,
+        userId: createdAuthUserId,
         verificationStatus: verificationStatus,
         flagged: possibleDuplicateOf !== null,
         message: possibleDuplicateOf
@@ -364,6 +479,11 @@ serve(async (req) => {
       { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } }
     );
   } catch (err: any) {
+    if (createdAuthUserId && supabaseAdmin) {
+      try {
+        await supabaseAdmin.auth.admin.deleteUser(createdAuthUserId);
+      } catch (_) {}
+    }
     return new Response(
       JSON.stringify({ ok: false, code: "SERVER_ERROR", message: err.message || "Internal server error" }),
       { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
