@@ -275,7 +275,7 @@ serve(async (req) => {
       const { data: admMatch } = await supabaseAdmin
         .from("profiles")
         .select("id, email, contact_e164, full_name")
-        .or(`admission_no_normalized.eq.${admNorm},admission_no.ilike.${admNorm}`)
+        .or(`admission_no.eq.${admNorm},admission_no.ilike.${admNorm}`)
         .maybeSingle();
 
       if (admMatch) {
@@ -379,7 +379,7 @@ serve(async (req) => {
       role: "alumni",
       is_active: true,
       admission_no: admNorm,
-      admission_no_normalized: admNorm,
+      // admission_no_normalized: admNorm,
       contact_no: phoneE164,
       contact_e164: phoneE164,
       whatsapp_no: whatsappClean,
