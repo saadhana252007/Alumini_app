@@ -253,32 +253,26 @@ class _Body extends ConsumerWidget {
           ]),
         ),
       SectionCard(
-        title: 'Visitor & booking details (entered by visitor/office)',
+        title: 'Section 1: Visitor & Booking Details',
         child: KvGrid([
           ('Campus Facility', r.facilityName),
           ('Booked For', r.isBookedForSomeoneElse ? 'Guest (${r.guestName})' : 'Self (Alumnus)'),
-          ('Name', r.visitorName),
-          ('Organisation', r.organization ?? ''),
+          ('Visitor Name', r.visitorName),
+          ('Organisation / Purpose', r.organization ?? ''),
           ('Address', r.address),
           ('Nationality', humanize(r.nationality)),
           ('Mobile', r.mobile),
           ('E-mail', r.email ?? ''),
-          ('Purpose of visit', humanize(r.purpose)),
+          ('Stated Purpose / Cause', r.bookingCause ?? humanize(r.purpose)),
           (
             'Persons (lodging / food)',
             '${r.personsLodging} / ${r.personsFood}'
           ),
-          ('Children below 12', '${r.childrenUnder12}'),
           ('Rooms', '${r.numRooms}'),
-          ('Visitor category', r.categoryLabel),
+          ('Visitor category', 'Category C (Alumni)'),
           ('Room type', roomTypes[r.roomType] ?? r.roomType),
-          ('Arrival', fmtDateTime(r.arrivalAt)),
-          ('Departure', fmtDateTime(r.departureAt)),
-          (
-            'Lodging billed to',
-            billingParties[r.lodgingBilledTo] ?? r.lodgingBilledTo
-          ),
-          ('Food billed to', billingParties[r.foodBilledTo] ?? r.foodBilledTo),
+          ('Arrival (Check-in)', fmtDateTime(r.arrivalAt)),
+          ('Departure (Check-out)', fmtDateTime(r.departureAt)),
           if (r.isStudentGuest) ('Student guest(s)', guestTxt),
           if (r.isStudentGuest)
             ('Forwarded by DSW', r.forwardedByDsw ? 'Yes' : 'No'),
@@ -286,22 +280,34 @@ class _Body extends ConsumerWidget {
         ]),
       ),
       SectionCard(
-        title: "Indenter's details",
+        title: 'Section 2: Bill Settled By',
         child: KvGrid([
-          ('Name', r.indenterName),
-          ('Designation', r.indenterDesignation ?? ''),
-          ('Emp. code', r.indenterEmpCode ?? ''),
-          ('Department', r.indenterDepartment ?? ''),
-          ('Phone / mobile', r.indenterPhone ?? ''),
-          ('E-mail', r.indenterEmail ?? ''),
           (
-            'Forwarded by',
-            forwardingAuthorities[r.forwardingAuthority ?? ''] ?? ''
+            'Lodging billed to',
+            billingParties[r.lodgingBilledTo] ?? r.lodgingBilledTo
+          ),
+          ('Food billed to', billingParties[r.foodBilledTo] ?? r.foodBilledTo),
+          if (r.isSah)
+            ('Facility Billing Mode', 'SAH Official Billing Schedule (Cat C)'),
+        ]),
+      ),
+      SectionCard(
+        title: 'Section 3: Indenter Details (IIT ISM Alumnus)',
+        child: KvGrid([
+          ('Indenter Name', r.indenterName),
+          ('Designation', r.indenterDesignation ?? 'Centenary Alumnus'),
+          ('Emp. code / Adm No.', r.indenterEmpCode ?? 'Alumni Verified'),
+          ('Department / Org', r.indenterDepartment ?? 'IIT (ISM) Dhanbad'),
+          ('Phone / mobile', r.indenterPhone ?? r.mobile),
+          ('E-mail', r.indenterEmail ?? (r.email ?? '')),
+          (
+            'Indenter Liability',
+            'Alumnus accepts personal responsibility for dues & property damages'
           ),
         ]),
       ),
       SectionCard(
-        title: 'For office use only',
+        title: 'Section 4: For Office Use Only (Room Allotment)',
         child: KvGrid([
           ('Status of booking', RequestStatus.label(r.status)),
           (
@@ -311,11 +317,23 @@ class _Body extends ConsumerWidget {
                 : humanize(r.availability!)
           ),
           ('Suite / room no.', r.allottedRoomNo ?? 'Not yet allotted'),
+          ('Allotment Office', r.isSah ? 'SAH Caretaker Desk' : 'EDC Caretaker Desk'),
         ]),
       ),
       SectionCard(
-        title: 'Approval',
-        child: Column(children: [
+        title: 'Section 5: Approval Workflow',
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Text(
+                r.isSah
+                    ? 'Approval Route: In-charge SAH → Dean (CEP)${r.roomType == "suite" ? " → Director/Dy Director" : ""}'
+                    : 'Approval Route: In-charge EDC → Dean (Admin) / Assoc Dean${r.roomType == "suite" ? " → Director/Dy Director" : ""}',
+                style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppColors.muted),
+              ),
+            ),
           for (final s in detail.steps)
             ListTile(
               contentPadding: EdgeInsets.zero,

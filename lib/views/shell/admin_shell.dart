@@ -63,7 +63,96 @@ class _AdminShellState extends ConsumerState<AdminShell> {
     return 0;
   }
 
-  Future<void> _signOut() => ref.read(sessionProvider.notifier).signOut();
+  Future<void> _signOut() async {
+    final confirmed = await showGeneralDialog<bool>(
+      context: context,
+      barrierDismissible: true,
+      barrierLabel: 'Cancel',
+      barrierColor: Colors.black54,
+      transitionDuration: const Duration(milliseconds: 200),
+      pageBuilder: (ctx, anim1, anim2) {
+        return Center(
+          child: Material(
+            color: Colors.transparent,
+            child: Container(
+              width: 320,
+              padding: const EdgeInsets.all(22),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: AppColors.gold, width: 1.2),
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: AppColors.navy.withAlpha(20),
+                    ),
+                    child: const Icon(
+                      Icons.logout_rounded,
+                      color: AppColors.navy,
+                      size: 28,
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  const Text(
+                    'Logout?',
+                    style: TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.w800,
+                      color: AppColors.navy,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  const Text(
+                    'Are you sure you want to logout?',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: 13.5,
+                      color: AppColors.muted,
+                    ),
+                  ),
+                  const SizedBox(height: 20),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton(
+                          style: OutlinedButton.styleFrom(
+                            side: const BorderSide(color: AppColors.navy),
+                            padding: const EdgeInsets.symmetric(vertical: 11),
+                          ),
+                          onPressed: () => Navigator.pop(ctx, false),
+                          child: const Text('Cancel',
+                              style: TextStyle(color: AppColors.navy)),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: FilledButton(
+                          style: FilledButton.styleFrom(
+                            backgroundColor: AppColors.navy,
+                            padding: const EdgeInsets.symmetric(vertical: 11),
+                          ),
+                          onPressed: () => Navigator.pop(ctx, true),
+                          child: const Text('Logout'),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
+    if (confirmed == true) {
+      await ref.read(sessionProvider.notifier).signOut();
+    }
+  }
 
   void _showMore(List<_NavItem> secondary) {
     showModalBottomSheet<void>(
@@ -82,7 +171,7 @@ class _AdminShellState extends ConsumerState<AdminShell> {
           const Divider(),
           ListTile(
             leading: const Icon(Icons.logout),
-            title: const Text('Sign out'),
+            title: const Text('Logout'),
             onTap: () {
               Navigator.pop(ctx);
               _signOut();
@@ -139,7 +228,7 @@ class _AdminShellState extends ConsumerState<AdminShell> {
                   ]),
             ),
             const PopupMenuDivider(),
-            const PopupMenuItem(value: 'out', child: Text('Sign out')),
+            const PopupMenuItem(value: 'out', child: Text('Logout')),
           ],
         ),
         const SizedBox(width: 8),
@@ -351,7 +440,7 @@ class _Sidebar extends StatelessWidget {
                   ),
                 ),
                 IconButton(
-                  tooltip: 'Sign out',
+                  tooltip: 'Logout',
                   icon:
                       const Icon(Icons.logout, size: 18, color: Colors.white70),
                   onPressed: onSignOut,
