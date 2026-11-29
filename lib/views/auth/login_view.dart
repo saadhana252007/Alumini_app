@@ -70,7 +70,7 @@ class _LoginViewState extends ConsumerState<LoginView> {
                     keyboardType: TextInputType.emailAddress,
                     autofillHints: const [AutofillHints.username],
                     decoration:
-                        const InputDecoration(labelText: 'Institute e-mail'),
+                        const InputDecoration(labelText: 'e-mail'),
                     validator: (v) => (v == null || !v.contains('@'))
                         ? 'Enter your e-mail'
                         : null,
