@@ -134,20 +134,7 @@ class _Body extends ConsumerWidget {
       if (context.mounted) showOutcome(context, o);
     }
 
-    Future<void> cancel() async {
-      final reason = await showDialog<String>(
-        context: context,
-        builder: (_) => _ReasonDialog(
-          title: isDean ? 'Dean Cancellation' : 'EDC Cancellation',
-          label: 'Mandatory reason for cancellation *',
-          confirm: 'Confirm Cancellation',
-        ),
-      );
-      if (reason == null) return;
-      final target = isDean ? 'CANCELLED_BY_DEAN' : 'CANCELLED_BY_EDC';
-      final o = await vm.decide(id: r.id, approve: false, reason: reason, targetStatus: target);
-      if (context.mounted) showOutcome(context, o);
-    }
+
 
     Future<void> complete() async {
       final ok = await confirmDialog(context,
@@ -243,52 +230,40 @@ class _Body extends ConsumerWidget {
             ),
           const SizedBox(height: 12),
           Wrap(spacing: 10, runSpacing: 10, children: [
-            // Stage 1 (EDC): Forward to Dean, Reject, Cancel
+            // Stage 1 (EDC): Exactly two actions -> Approve (Forward to Dean) & Reject
             if (isEdc && isAwaitingEdc) ...[
               FilledButton.icon(
                   onPressed: busy ? null : forwardToDean,
-                  icon: const Icon(Icons.forward_to_inbox),
-                  label: const Text('Forward to Dean')),
+                  icon: const Icon(Icons.check),
+                  label: const Text('Approve')),
               OutlinedButton.icon(
                   onPressed: busy ? null : reject,
                   icon: const Icon(Icons.close),
                   label: const Text('Reject')),
-              OutlinedButton.icon(
-                  onPressed: busy ? null : cancel,
-                  icon: const Icon(Icons.block),
-                  label: const Text('Cancel Request')),
             ],
 
-            // Stage 2 (Dean): Approve, Reject, Cancel
+            // Stage 2 (Dean): Exactly two actions -> Approve (Send to EDC) & Reject
             if (isDean && isPendingDean) ...[
               FilledButton.icon(
                   onPressed: busy ? null : deanApprove,
                   icon: const Icon(Icons.check),
-                  label: const Text('Approve (Send to EDC)')),
+                  label: const Text('Approve')),
               OutlinedButton.icon(
                   onPressed: busy ? null : reject,
                   icon: const Icon(Icons.close),
                   label: const Text('Reject')),
-              OutlinedButton.icon(
-                  onPressed: busy ? null : cancel,
-                  icon: const Icon(Icons.block),
-                  label: const Text('Cancel Request')),
             ],
 
-            // Stage 3 (EDC): Final Approve (Allot Room & Confirm), Reject, Cancel
+            // Stage 3 (EDC Final): Exactly two actions -> Approve (Final Allotment & Confirmation) & Reject
             if (isEdc && isDeanApproved) ...[
               FilledButton.icon(
                   onPressed: busy ? null : edcFinalApprove,
-                  icon: const Icon(Icons.verified),
-                  label: const Text('Final Approve (Confirm Stay)')),
+                  icon: const Icon(Icons.check),
+                  label: const Text('Approve')),
               OutlinedButton.icon(
                   onPressed: busy ? null : reject,
                   icon: const Icon(Icons.close),
                   label: const Text('Reject')),
-              OutlinedButton.icon(
-                  onPressed: busy ? null : cancel,
-                  icon: const Icon(Icons.block),
-                  label: const Text('Cancel Request')),
             ],
 
             if (canManage && isConfirmed)
@@ -296,11 +271,6 @@ class _Body extends ConsumerWidget {
                   onPressed: busy ? null : complete,
                   icon: const Icon(Icons.task_alt),
                   label: const Text('Mark completed')),
-            if (canManage && (open || isConfirmed))
-              OutlinedButton.icon(
-                  onPressed: busy ? null : cancel,
-                  icon: const Icon(Icons.block),
-                  label: const Text('Cancel booking')),
             if (ref.can(Perm.receiptView) && receipt != null)
               OutlinedButton.icon(
                   onPressed: busy ? null : download,

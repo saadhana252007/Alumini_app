@@ -26,23 +26,24 @@ class _HistoryViewState extends ConsumerState<HistoryView> {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (widget.initialStatus != null && widget.initialStatus!.isNotEmpty) {
-        _applyStatus(widget.initialStatus!);
-      }
+      _applyStatus(widget.initialStatus);
     });
   }
 
   @override
   void didUpdateWidget(covariant HistoryView oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.initialStatus != oldWidget.initialStatus &&
-        widget.initialStatus != null) {
-      _applyStatus(widget.initialStatus!);
+    if (widget.initialStatus != oldWidget.initialStatus) {
+      _applyStatus(widget.initialStatus);
     }
   }
 
-  void _applyStatus(String s) {
+  void _applyStatus(String? s) {
     final n = ref.read(historyFilterProvider.notifier);
+    if (s == null || s.isEmpty) {
+      n.setStatuses(const []);
+      return;
+    }
     final u = s.toUpperCase();
     if (u == 'APPROVED' || u == 'CONFIRMED') {
       n.setStatuses(['APPROVED', 'confirmed', 'approved']);

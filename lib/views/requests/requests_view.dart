@@ -23,30 +23,39 @@ class _RequestsViewState extends ConsumerState<RequestsView> {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (widget.initialStatus != null && widget.initialStatus!.isNotEmpty) {
-        _applyStatus(widget.initialStatus!);
-      }
+      _applyStatus(widget.initialStatus);
     });
   }
 
   @override
   void didUpdateWidget(covariant RequestsView oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.initialStatus != oldWidget.initialStatus &&
-        widget.initialStatus != null) {
-      _applyStatus(widget.initialStatus!);
+    if (widget.initialStatus != oldWidget.initialStatus) {
+      _applyStatus(widget.initialStatus);
     }
   }
 
-  void _applyStatus(String s) {
+  void _applyStatus(String? s) {
     final notifier = ref.read(incomingFilterProvider.notifier);
-    final u = s.toUpperCase();
-    if (u == 'PENDING' || u == 'AWAITING_APPROVAL_EDC') {
+    final u = (s ?? '').toUpperCase();
+    if (u == 'PENDING' || u == 'AWAITING_APPROVAL_EDC' || u == 'PENDING_EDC') {
       notifier.setStatuses(['AWAITING_APPROVAL_EDC', 'pending_edc', 'submitted', 'pending']);
     } else if (u == 'PENDING_DEAN' || u == 'AWAITING') {
       notifier.setStatuses(['PENDING_DEAN', 'pending_dean', 'awaiting_approval']);
     } else if (u == 'DEAN_APPROVED' || u == 'APPROVED_BY_DEAN') {
       notifier.setStatuses(['APPROVED_BY_DEAN', 'dean_approved']);
+    } else {
+      notifier.setStatuses([
+        'AWAITING_APPROVAL_EDC',
+        'pending_edc',
+        'submitted',
+        'pending',
+        'PENDING_DEAN',
+        'pending_dean',
+        'awaiting_approval',
+        'APPROVED_BY_DEAN',
+        'dean_approved',
+      ]);
     }
   }
 

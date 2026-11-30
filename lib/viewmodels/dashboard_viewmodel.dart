@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../core/constants.dart';
 import '../core/providers.dart';
@@ -24,6 +25,24 @@ final dashboardProvider =
   final session = ref.watch(sessionProvider).valueOrNull;
   if (session == null) throw Exception('Not signed in.');
   final repo = ref.watch(dashboardRepositoryProvider);
+  final client = ref.watch(supabaseClientProvider);
+
+  // Set up realtime listener on booking_requests table so changes immediately refresh dashboard
+  final channel = client
+      .channel('public:booking_requests_dashboard')
+      .onPostgresChanges(
+        event: PostgresChangeEvent.all,
+        schema: 'public',
+        table: 'booking_requests',
+        callback: (_) {
+          ref.invalidateSelf();
+        },
+      )
+      .subscribe();
+
+  ref.onDispose(() {
+    client.removeChannel(channel);
+  });
 
   final stats = await repo.stats();
   final notices = session.can(Perm.noticeView)
