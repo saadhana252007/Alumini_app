@@ -166,82 +166,103 @@ class _StatGrid extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final session = ref.session;
+    final isDean = session?.profile.role.db == 'dean_admin';
+
     final cards = <_Stat>[
       if (ref.can(Perm.noticeView))
         _Stat('Published notices', stats['published_notices'] ?? 0,
             Icons.campaign, AppColors.navy, '/notices'),
       if (ref.can(Perm.requestView)) ...[
-        _Stat('Pending requests', stats['pending'] ?? 0, Icons.hourglass_top,
-            AppColors.warning, '/requests'),
-        if (ref.can(Perm.requestDecide))
-          _Stat('Awaiting my decision', stats['awaiting_my_decision'] ?? 0,
-              Icons.gavel, AppColors.info, '/requests'),
+        if (!isDean) ...[
+          _Stat('Pending requests', stats['pending'] ?? 0, Icons.hourglass_top,
+              AppColors.warning, '/requests?status=pending_edc'),
+          _Stat('Forwarded to Dean', stats['forwarded_dean'] ?? 0, Icons.forward_to_inbox,
+              AppColors.info, '/requests?status=pending_dean'),
+          _Stat('Dean Approved', stats['dean_approved'] ?? 0, Icons.verified_outlined,
+              AppColors.gold, '/requests?status=dean_approved'),
+        ] else ...[
+          _Stat('Pending with Dean', stats['pending'] ?? 0, Icons.gavel,
+              AppColors.info, '/requests?status=pending_dean'),
+        ],
         _Stat('Approved bookings', stats['approved'] ?? 0, Icons.check_circle,
-            AppColors.success, '/history'),
-        _Stat('Rejected', stats['rejected'] ?? 0, Icons.cancel,
-            AppColors.danger, '/history'),
-        _Stat('Arrivals (next 7 days)', stats['upcoming_arrivals'] ?? 0,
-            Icons.flight_land, AppColors.navyLight, '/history'),
+            AppColors.success, '/history?status=approved'),
+        _Stat('Rejected requests', stats['rejected'] ?? 0, Icons.cancel,
+            AppColors.danger, '/history?status=rejected'),
+        _Stat('Cancelled requests', stats['cancelled'] ?? 0, Icons.block,
+            AppColors.navyLight, '/history?status=cancelled'),
       ],
     ];
-    return Wrap(
-      spacing: 12,
-      runSpacing: 12,
-      children: [
-        for (final c in cards)
-          SizedBox(
-            width: 210,
-            child: Container(
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: AppColors.line),
-                boxShadow: const [
-                  BoxShadow(
-                    color: Color(0x060B2545),
-                    blurRadius: 6,
-                    offset: Offset(0, 2),
-                  ),
-                ],
-              ),
-              child: Material(
-                color: Colors.transparent,
-                child: InkWell(
+
+    return LayoutBuilder(builder: (context, constraints) {
+      final width = constraints.maxWidth;
+      // Responsive: 2 columns on phones/tablets (< 900px), 3 columns on wide screens
+      final crossAxisCount = width < 900 ? 2 : 3;
+      const spacing = 12.0;
+      final cardWidth = (width - ((crossAxisCount - 1) * spacing)) / crossAxisCount;
+
+      return Wrap(
+        spacing: spacing,
+        runSpacing: spacing,
+        children: [
+          for (final c in cards)
+            SizedBox(
+              width: cardWidth,
+              child: Container(
+                decoration: BoxDecoration(
+                  color: Colors.white,
                   borderRadius: BorderRadius.circular(12),
-                  onTap: () => context.go(c.path),
-                  child: Padding(
-                    padding: const EdgeInsets.all(16),
-                    child: Row(children: [
-                      Container(
-                        padding: const EdgeInsets.all(10),
-                        decoration: BoxDecoration(
-                            color: AppColors.tint(c.color, 0.12),
-                            borderRadius: BorderRadius.circular(10)),
-                        child: Icon(c.icon, color: c.color, size: 22),
-                      ),
-                      const SizedBox(width: 14),
-                      Expanded(
-                        child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text('${c.value}',
-                                  style: const TextStyle(
-                                      fontSize: 24,
-                                      fontWeight: FontWeight.w800,
-                                      color: AppColors.navy)),
-                              Text(c.label,
-                                  style: const TextStyle(
-                                      fontSize: 12, color: AppColors.muted)),
-                            ]),
-                      ),
-                    ]),
+                  border: Border.all(color: AppColors.line),
+                  boxShadow: const [
+                    BoxShadow(
+                      color: Color(0x060B2545),
+                      blurRadius: 6,
+                      offset: Offset(0, 2),
+                    ),
+                  ],
+                ),
+                child: Material(
+                  color: Colors.transparent,
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(12),
+                    onTap: () => context.go(c.path),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 16),
+                      child: Row(children: [
+                        Container(
+                          padding: const EdgeInsets.all(10),
+                          decoration: BoxDecoration(
+                              color: AppColors.tint(c.color, 0.12),
+                              borderRadius: BorderRadius.circular(10)),
+                          child: Icon(c.icon, color: c.color, size: 22),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text('${c.value}',
+                                    style: const TextStyle(
+                                        fontSize: 22,
+                                        fontWeight: FontWeight.w800,
+                                        color: AppColors.navy)),
+                                const SizedBox(height: 2),
+                                Text(c.label,
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                        fontSize: 11.5, color: AppColors.muted)),
+                              ]),
+                        ),
+                      ]),
+                    ),
                   ),
                 ),
               ),
             ),
-          ),
-      ],
-    );
+        ],
+      );
+    });
   }
 }
 

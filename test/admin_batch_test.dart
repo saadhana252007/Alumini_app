@@ -1,5 +1,4 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:alumini_app/core/constants.dart';
 import 'package:alumini_app/data/models/booking.dart';
 
 void main() {

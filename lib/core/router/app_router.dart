@@ -73,7 +73,12 @@ final routerProvider = Provider<GoRouter>((ref) {
             builder: (_, s) =>
                 NoticeEditorView(noticeId: s.pathParameters['id']),
           ),
-          GoRoute(path: '/requests', builder: (_, __) => const RequestsView()),
+          GoRoute(
+            path: '/requests',
+            builder: (_, state) => RequestsView(
+              initialStatus: state.uri.queryParameters['status'],
+            ),
+          ),
           GoRoute(
               path: '/alumni',
               builder: (_, __) => const AlumniVerificationView()),
@@ -84,7 +89,12 @@ final routerProvider = Provider<GoRouter>((ref) {
             path: '/requests/:id',
             builder: (_, s) => RequestDetailView(id: s.pathParameters['id']!),
           ),
-          GoRoute(path: '/history', builder: (_, __) => const HistoryView()),
+          GoRoute(
+            path: '/history',
+            builder: (_, state) => HistoryView(
+              initialStatus: state.uri.queryParameters['status'],
+            ),
+          ),
           GoRoute(path: '/reports', builder: (_, __) => const ReportsView()),
           GoRoute(path: '/tariffs', builder: (_, __) => const TariffsView()),
           GoRoute(path: '/admin', builder: (_, __) => const AdminView()),

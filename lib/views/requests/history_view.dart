@@ -13,11 +13,50 @@ import '../../viewmodels/session_viewmodel.dart';
 import 'request_tile.dart';
 
 /// Booking history: every status, with search, filters and date range.
-class HistoryView extends ConsumerWidget {
-  const HistoryView({super.key});
+class HistoryView extends ConsumerStatefulWidget {
+  const HistoryView({super.key, this.initialStatus});
+  final String? initialStatus;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<HistoryView> createState() => _HistoryViewState();
+}
+
+class _HistoryViewState extends ConsumerState<HistoryView> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (widget.initialStatus != null && widget.initialStatus!.isNotEmpty) {
+        _applyStatus(widget.initialStatus!);
+      }
+    });
+  }
+
+  @override
+  void didUpdateWidget(covariant HistoryView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.initialStatus != oldWidget.initialStatus &&
+        widget.initialStatus != null) {
+      _applyStatus(widget.initialStatus!);
+    }
+  }
+
+  void _applyStatus(String s) {
+    final n = ref.read(historyFilterProvider.notifier);
+    final u = s.toUpperCase();
+    if (u == 'APPROVED' || u == 'CONFIRMED') {
+      n.setStatuses(['APPROVED', 'confirmed', 'approved']);
+    } else if (u == 'REJECTED' || u == 'REJECTED_BY_EDC' || u == 'REJECTED_BY_DEAN') {
+      n.setStatuses(['REJECTED_BY_EDC', 'rejected_by_edc', 'REJECTED_BY_DEAN', 'rejected_by_dean', 'rejected']);
+    } else if (u == 'CANCELLED' || u == 'CANCELLED_BY_EDC' || u == 'CANCELLED_BY_DEAN' || u == 'CANCELLED_BY_USER') {
+      n.setStatuses(['CANCELLED_BY_EDC', 'cancelled_by_edc', 'CANCELLED_BY_DEAN', 'cancelled_by_dean', 'cancelled_by_user', 'cancelled']);
+    } else {
+      n.setStatuses([s]);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final list = ref.watch(historyRequestsProvider);
     final f = ref.watch(historyFilterProvider);
     final n = ref.read(historyFilterProvider.notifier);

@@ -4,12 +4,15 @@ import 'tariff.dart';
 
 class RequestStatus {
   static const submitted = 'submitted';
+  static const awaitingEdc = 'AWAITING_APPROVAL_EDC';
   static const pendingEdc = 'pending_edc';
-  static const pendingDean = 'pending_dean';
-  static const deanApproved = 'dean_approved';
-  static const confirmed = 'confirmed';
-  static const rejectedByEdc = 'rejected_by_edc';
-  static const rejectedByDean = 'rejected_by_dean';
+  static const pendingDean = 'PENDING_DEAN';
+  static const deanApproved = 'APPROVED_BY_DEAN';
+  static const confirmed = 'APPROVED';
+  static const rejectedByEdc = 'REJECTED_BY_EDC';
+  static const rejectedByDean = 'REJECTED_BY_DEAN';
+  static const cancelledByEdc = 'CANCELLED_BY_EDC';
+  static const cancelledByDean = 'CANCELLED_BY_DEAN';
   static const cancelledByUser = 'cancelled_by_user';
   static const checkedIn = 'checked_in';
   static const checkedOut = 'checked_out';
@@ -23,62 +26,75 @@ class RequestStatus {
   static const completed = 'checked_out';
 
   static String label(String s) {
-    switch (s) {
-      case 'submitted':
-        return 'Submitted';
-      case 'pending':
-      case 'pending_edc':
-        return 'Pending EDC';
-      case 'awaiting_approval':
-      case 'pending_dean':
-        return 'Pending Dean';
-      case 'dean_approved':
-        return 'Dean Approved';
-      case 'approved':
-      case 'confirmed':
-        return 'Confirmed';
-      case 'rejected':
-      case 'rejected_by_edc':
+    final upper = s.toUpperCase();
+    switch (upper) {
+      case 'SUBMITTED':
+      case 'AWAITING_APPROVAL_EDC':
+      case 'PENDING_EDC':
+      case 'PENDING':
+        return 'Awaiting EDC Approval';
+      case 'AWAITING_APPROVAL':
+      case 'PENDING_DEAN':
+        return 'Pending Dean Approval';
+      case 'APPROVED_BY_DEAN':
+      case 'DEAN_APPROVED':
+        return 'Dean Approved (Needs Final EDC Approval)';
+      case 'APPROVED':
+      case 'CONFIRMED':
+        return 'Approved & Confirmed';
+      case 'REJECTED_BY_EDC':
+      case 'REJECTED':
         return 'Rejected by EDC';
-      case 'rejected_by_dean':
+      case 'REJECTED_BY_DEAN':
         return 'Rejected by Dean';
-      case 'cancelled':
-      case 'cancelled_by_user':
-        return 'Cancelled';
-      case 'checked_in':
+      case 'CANCELLED_BY_EDC':
+        return 'Cancelled by EDC';
+      case 'CANCELLED_BY_DEAN':
+        return 'Cancelled by Dean';
+      case 'CANCELLED':
+      case 'CANCELLED_BY_USER':
+        return 'Cancelled by User';
+      case 'CHECKED_IN':
         return 'Checked In';
-      case 'completed':
-      case 'checked_out':
+      case 'CHECKED_OUT':
+      case 'COMPLETED':
         return 'Checked Out';
       default:
         return requestStatuses[s] ?? s;
     }
   }
 
-  static bool isOpen(String s) =>
-      s == submitted ||
-      s == pendingEdc ||
-      s == pending ||
-      s == pendingDean ||
-      s == awaiting ||
-      s == deanApproved;
+  static bool isOpen(String s) {
+    final u = s.toUpperCase();
+    return u == 'SUBMITTED' ||
+        u == 'AWAITING_APPROVAL_EDC' ||
+        u == 'PENDING_EDC' ||
+        u == 'PENDING' ||
+        u == 'PENDING_DEAN' ||
+        u == 'AWAITING_APPROVAL' ||
+        u == 'APPROVED_BY_DEAN' ||
+        u == 'DEAN_APPROVED';
+  }
 
-  /// Mirrors the 3-stage approval state machine in the database.
+  /// Mirrors the 4-stage approval state machine in the database.
   static bool canTransition(String from, String to) {
-    if (from == submitted || from == pendingEdc || from == 'pending') {
-      return {pendingDean, 'awaiting_approval', rejectedByEdc, 'rejected', confirmed, 'approved', cancelledByUser, 'cancelled'}.contains(to);
+    final f = from.toUpperCase();
+    final t = to.toUpperCase();
+
+    if (f == 'SUBMITTED' || f == 'AWAITING_APPROVAL_EDC' || f == 'PENDING_EDC' || f == 'PENDING') {
+      return {'PENDING_DEAN', 'AWAITING_APPROVAL', 'REJECTED_BY_EDC', 'REJECTED', 'CANCELLED_BY_EDC', 'CANCELLED_BY_USER', 'CANCELLED'}.contains(t);
     }
-    if (from == pendingDean || from == 'awaiting_approval') {
-      return {deanApproved, 'approved', confirmed, rejectedByDean, 'rejected', cancelledByUser, 'cancelled'}.contains(to);
+    if (f == 'PENDING_DEAN' || f == 'AWAITING_APPROVAL') {
+      return {'APPROVED_BY_DEAN', 'DEAN_APPROVED', 'APPROVED', 'CONFIRMED', 'REJECTED_BY_DEAN', 'REJECTED', 'CANCELLED_BY_DEAN', 'CANCELLED_BY_USER', 'CANCELLED'}.contains(t);
     }
-    if (from == deanApproved) {
-      return {confirmed, 'approved', rejectedByEdc, 'rejected', cancelledByUser, 'cancelled'}.contains(to);
+    if (f == 'APPROVED_BY_DEAN' || f == 'DEAN_APPROVED') {
+      return {'APPROVED', 'CONFIRMED', 'REJECTED_BY_EDC', 'REJECTED', 'CANCELLED_BY_EDC', 'CANCELLED_BY_USER', 'CANCELLED'}.contains(t);
     }
-    if (from == confirmed || from == 'approved') {
-      return {checkedIn, checkedOut, 'completed', cancelledByUser, 'cancelled'}.contains(to);
+    if (f == 'APPROVED' || f == 'CONFIRMED') {
+      return {'CHECKED_IN', 'CHECKED_OUT', 'COMPLETED', 'CANCELLED_BY_USER', 'CANCELLED'}.contains(t);
     }
-    if (from == checkedIn) {
-      return {checkedOut, 'completed'}.contains(to);
+    if (f == 'CHECKED_IN') {
+      return {'CHECKED_OUT', 'COMPLETED'}.contains(t);
     }
     return false;
   }

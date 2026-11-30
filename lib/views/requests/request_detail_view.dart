@@ -45,59 +45,107 @@ class _Body extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final busy = ref.watch(requestActionsProvider).busy;
-    final step = detail.currentStep;
     final open = RequestStatus.isOpen(r.status);
-    final canDecide =
-        (ref.can(Perm.requestDecide) || ref.can(Perm.requestManage)) && open;
+    final session = ref.session;
+    final isDean = session?.profile.role.db == 'dean_admin';
+    final isEdc = session?.profile.role.db == 'edc_admin' || session?.profile.role.db == 'super_admin';
+    final statusUpper = r.status.toUpperCase();
+
+    // Stage checks
+    final isAwaitingEdc = statusUpper == 'AWAITING_APPROVAL_EDC' || statusUpper == 'PENDING_EDC' || statusUpper == 'SUBMITTED' || statusUpper == 'PENDING';
+    final isPendingDean = statusUpper == 'PENDING_DEAN' || statusUpper == 'AWAITING_APPROVAL';
+    final isDeanApproved = statusUpper == 'APPROVED_BY_DEAN' || statusUpper == 'DEAN_APPROVED';
+    final isConfirmed = statusUpper == 'APPROVED' || statusUpper == 'CONFIRMED';
+
+    // Role-based decision permissions:
+    // - EDC can decide when Awaiting EDC (forward to Dean) OR when Dean Approved (final approve)
+    // - Dean can decide ONLY when Pending Dean
+    final canActAsEdc = isEdc && (isAwaitingEdc || isDeanApproved);
+    final canActAsDean = isDean && isPendingDean;
+    final canDecideFlow = canActAsEdc || canActAsDean;
+
     final canManage = ref.can(Perm.requestManage);
     final receipt = detail.receipt;
     final canPay = ref.can(Perm.paymentSimulate) &&
         receipt != null &&
         (receipt.total ?? 0) > 0 &&
         !detail.hasSuccessfulPayment &&
-        (r.status == RequestStatus.approved ||
-            r.status == RequestStatus.completed);
+        (isConfirmed || r.status == RequestStatus.completed);
     final vm = ref.read(requestActionsProvider.notifier);
 
-    Future<void> approve() async {
-      final stage = step?.stageName ?? 'Room Allotment & Confirmation';
+    Future<void> forwardToDean() async {
+      final ok = await confirmDialog(
+        context,
+        title: 'Forward to Dean',
+        message: 'Forward request ${r.reference} to Dean (Administration) for executive approval?',
+      );
+      if (!ok) return;
+      final o = await vm.decide(
+        id: r.id,
+        approve: true,
+        targetStatus: 'PENDING_DEAN',
+      );
+      if (context.mounted) showOutcome(context, o);
+    }
+
+    Future<void> deanApprove() async {
+      final ok = await confirmDialog(
+        context,
+        title: 'Dean Approval',
+        message: 'Approve request ${r.reference}? It will be returned to EDC administration for final room allotment and confirmation.',
+      );
+      if (!ok) return;
+      final o = await vm.decide(
+        id: r.id,
+        approve: true,
+        targetStatus: 'APPROVED_BY_DEAN',
+      );
+      if (context.mounted) showOutcome(context, o);
+    }
+
+    Future<void> edcFinalApprove() async {
       final res = await showDialog<({String? availability, String roomNo})>(
         context: context,
-        builder: (_) => _ApproveDialog(request: r, stageName: stage),
+        builder: (_) => _ApproveDialog(request: r, stageName: 'Final EDC Room Allotment & Confirmation'),
       );
       if (res == null) return;
       final o = await vm.decide(
-          id: r.id,
-          approve: true,
-          roomNo: res.roomNo,
-          availability: res.availability);
+        id: r.id,
+        approve: true,
+        roomNo: res.roomNo,
+        availability: res.availability,
+        targetStatus: 'APPROVED',
+      );
       if (context.mounted) showOutcome(context, o);
     }
 
     Future<void> reject() async {
       final reason = await showDialog<String>(
         context: context,
-        builder: (_) => const _ReasonDialog(
-            title: 'Reject request',
-            label: 'Rejection reason *',
-            confirm: 'Reject'),
+        builder: (_) => _ReasonDialog(
+          title: isDean ? 'Dean Rejection' : 'EDC Rejection',
+          label: 'Mandatory reason for rejection *',
+          confirm: 'Confirm Rejection',
+        ),
       );
       if (reason == null) return;
-      final o = await vm.decide(id: r.id, approve: false, reason: reason);
+      final target = isDean ? 'REJECTED_BY_DEAN' : 'REJECTED_BY_EDC';
+      final o = await vm.decide(id: r.id, approve: false, reason: reason, targetStatus: target);
       if (context.mounted) showOutcome(context, o);
     }
 
     Future<void> cancel() async {
       final reason = await showDialog<String>(
         context: context,
-        builder: (_) => const _ReasonDialog(
-            title: 'Cancel booking',
-            label: 'Reason for cancellation *',
-            confirm: 'Cancel booking'),
+        builder: (_) => _ReasonDialog(
+          title: isDean ? 'Dean Cancellation' : 'EDC Cancellation',
+          label: 'Mandatory reason for cancellation *',
+          confirm: 'Confirm Cancellation',
+        ),
       );
       if (reason == null) return;
-      final o =
-          await vm.setStatus(r.id, RequestStatus.cancelled, reason: reason);
+      final target = isDean ? 'CANCELLED_BY_DEAN' : 'CANCELLED_BY_EDC';
+      final o = await vm.decide(id: r.id, approve: false, reason: reason, targetStatus: target);
       if (context.mounted) showOutcome(context, o);
     }
 
@@ -195,23 +243,60 @@ class _Body extends ConsumerWidget {
             ),
           const SizedBox(height: 12),
           Wrap(spacing: 10, runSpacing: 10, children: [
-            if (canDecide) ...[
+            // Stage 1 (EDC): Forward to Dean, Reject, Cancel
+            if (isEdc && isAwaitingEdc) ...[
               FilledButton.icon(
-                  onPressed: busy ? null : approve,
-                  icon: const Icon(Icons.check),
-                  label: Text(
-                      'Approve${step != null ? " (${step.stageName})" : ""}')),
+                  onPressed: busy ? null : forwardToDean,
+                  icon: const Icon(Icons.forward_to_inbox),
+                  label: const Text('Forward to Dean')),
               OutlinedButton.icon(
                   onPressed: busy ? null : reject,
                   icon: const Icon(Icons.close),
                   label: const Text('Reject')),
+              OutlinedButton.icon(
+                  onPressed: busy ? null : cancel,
+                  icon: const Icon(Icons.block),
+                  label: const Text('Cancel Request')),
             ],
-            if (canManage && r.status == RequestStatus.approved)
+
+            // Stage 2 (Dean): Approve, Reject, Cancel
+            if (isDean && isPendingDean) ...[
+              FilledButton.icon(
+                  onPressed: busy ? null : deanApprove,
+                  icon: const Icon(Icons.check),
+                  label: const Text('Approve (Send to EDC)')),
+              OutlinedButton.icon(
+                  onPressed: busy ? null : reject,
+                  icon: const Icon(Icons.close),
+                  label: const Text('Reject')),
+              OutlinedButton.icon(
+                  onPressed: busy ? null : cancel,
+                  icon: const Icon(Icons.block),
+                  label: const Text('Cancel Request')),
+            ],
+
+            // Stage 3 (EDC): Final Approve (Allot Room & Confirm), Reject, Cancel
+            if (isEdc && isDeanApproved) ...[
+              FilledButton.icon(
+                  onPressed: busy ? null : edcFinalApprove,
+                  icon: const Icon(Icons.verified),
+                  label: const Text('Final Approve (Confirm Stay)')),
+              OutlinedButton.icon(
+                  onPressed: busy ? null : reject,
+                  icon: const Icon(Icons.close),
+                  label: const Text('Reject')),
+              OutlinedButton.icon(
+                  onPressed: busy ? null : cancel,
+                  icon: const Icon(Icons.block),
+                  label: const Text('Cancel Request')),
+            ],
+
+            if (canManage && isConfirmed)
               OutlinedButton.icon(
                   onPressed: busy ? null : complete,
                   icon: const Icon(Icons.task_alt),
                   label: const Text('Mark completed')),
-            if (canManage && (open || r.status == RequestStatus.approved))
+            if (canManage && (open || isConfirmed))
               OutlinedButton.icon(
                   onPressed: busy ? null : cancel,
                   icon: const Icon(Icons.block),
@@ -227,13 +312,19 @@ class _Body extends ConsumerWidget {
                   icon: const Icon(Icons.payments_outlined),
                   label: const Text('Simulate payment')),
           ]),
-          if (open && step != null && !canDecide)
+          if (open && !canDecideFlow)
             Padding(
               padding: const EdgeInsets.only(top: 10),
               child: Text(
-                  'Waiting for: ${step.authorityLabel.isEmpty ? step.stageName : step.authorityLabel} '
-                  '(${roleLabels[step.approverRole] ?? step.approverRole}).',
-                  style: const TextStyle(color: AppColors.muted)),
+                isAwaitingEdc
+                    ? 'Awaiting EDC review & forwarding.'
+                    : (isPendingDean
+                        ? 'With Dean for executive review.'
+                        : (isDeanApproved
+                            ? 'Dean approved: waiting for EDC final room allotment.'
+                            : 'In workflow review.')),
+                style: const TextStyle(color: AppColors.muted, fontWeight: FontWeight.w500),
+              ),
             ),
         ]),
       ),

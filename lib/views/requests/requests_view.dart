@@ -10,11 +10,48 @@ import '../../viewmodels/session_viewmodel.dart';
 import 'request_tile.dart';
 
 /// Incoming requests: Pending + Awaiting Approval.
-class RequestsView extends ConsumerWidget {
-  const RequestsView({super.key});
+class RequestsView extends ConsumerStatefulWidget {
+  const RequestsView({super.key, this.initialStatus});
+  final String? initialStatus;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<RequestsView> createState() => _RequestsViewState();
+}
+
+class _RequestsViewState extends ConsumerState<RequestsView> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (widget.initialStatus != null && widget.initialStatus!.isNotEmpty) {
+        _applyStatus(widget.initialStatus!);
+      }
+    });
+  }
+
+  @override
+  void didUpdateWidget(covariant RequestsView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.initialStatus != oldWidget.initialStatus &&
+        widget.initialStatus != null) {
+      _applyStatus(widget.initialStatus!);
+    }
+  }
+
+  void _applyStatus(String s) {
+    final notifier = ref.read(incomingFilterProvider.notifier);
+    final u = s.toUpperCase();
+    if (u == 'PENDING' || u == 'AWAITING_APPROVAL_EDC') {
+      notifier.setStatuses(['AWAITING_APPROVAL_EDC', 'pending_edc', 'submitted', 'pending']);
+    } else if (u == 'PENDING_DEAN' || u == 'AWAITING') {
+      notifier.setStatuses(['PENDING_DEAN', 'pending_dean', 'awaiting_approval']);
+    } else if (u == 'DEAN_APPROVED' || u == 'APPROVED_BY_DEAN') {
+      notifier.setStatuses(['APPROVED_BY_DEAN', 'dean_approved']);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final list = ref.watch(incomingRequestsProvider);
     final notifier = ref.read(incomingFilterProvider.notifier);
     final filter = ref.watch(incomingFilterProvider);
@@ -55,24 +92,38 @@ class RequestsView extends ConsumerWidget {
             ),
           ),
           SizedBox(
-            width: 200,
+            width: 220,
             child: DropdownButtonFormField<String>(
-              value: filter.statuses.length != 1
-                  ? 'all'
-                  : (filter.statuses.first == RequestStatus.pending
-                      ? 'pending'
-                      : 'awaiting'),
+              value: () {
+                if (filter.statuses.isEmpty) return 'all';
+                final first = filter.statuses.first.toUpperCase();
+                if (first == 'AWAITING_APPROVAL_EDC' || first == 'PENDING_EDC' || first == 'PENDING') return 'pending_edc';
+                if (first == 'PENDING_DEAN' || first == 'AWAITING_APPROVAL') return 'pending_dean';
+                if (first == 'APPROVED_BY_DEAN' || first == 'DEAN_APPROVED') return 'dean_approved';
+                return 'all';
+              }(),
               decoration: const InputDecoration(labelText: 'Stage'),
               items: const [
                 DropdownMenuItem(value: 'all', child: Text('All open')),
-                DropdownMenuItem(value: 'pending', child: Text('Pending')),
-                DropdownMenuItem(
-                    value: 'awaiting', child: Text('Awaiting Approval')),
+                DropdownMenuItem(value: 'pending_edc', child: Text('Pending EDC')),
+                DropdownMenuItem(value: 'pending_dean', child: Text('Pending Dean')),
+                DropdownMenuItem(value: 'dean_approved', child: Text('Dean Approved')),
               ],
               onChanged: (v) => notifier.setStatuses(switch (v) {
-                'pending' => const [RequestStatus.pending],
-                'awaiting' => const [RequestStatus.awaiting],
-                _ => const [RequestStatus.pending, RequestStatus.awaiting],
+                'pending_edc' => const ['AWAITING_APPROVAL_EDC', 'pending_edc', 'submitted', 'pending'],
+                'pending_dean' => const ['PENDING_DEAN', 'pending_dean', 'awaiting_approval'],
+                'dean_approved' => const ['APPROVED_BY_DEAN', 'dean_approved'],
+                _ => const [
+                  'AWAITING_APPROVAL_EDC',
+                  'pending_edc',
+                  'submitted',
+                  'pending',
+                  'PENDING_DEAN',
+                  'pending_dean',
+                  'awaiting_approval',
+                  'APPROVED_BY_DEAN',
+                  'dean_approved',
+                ],
               }),
             ),
           ),

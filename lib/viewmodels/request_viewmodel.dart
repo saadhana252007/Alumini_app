@@ -55,7 +55,17 @@ class RequestFilterNotifier extends Notifier<RequestFilter> {
   void reset() => state = initial;
 }
 
-const _incomingStatuses = [RequestStatus.pending, RequestStatus.awaiting];
+const _incomingStatuses = [
+  'AWAITING_APPROVAL_EDC',
+  'pending_edc',
+  'submitted',
+  'pending',
+  'PENDING_DEAN',
+  'pending_dean',
+  'awaiting_approval',
+  'APPROVED_BY_DEAN',
+  'dean_approved',
+];
 
 final incomingFilterProvider =
     NotifierProvider<RequestFilterNotifier, RequestFilter>(
@@ -118,10 +128,11 @@ class RequestActionsViewModel extends BusyNotifier {
     String? reason,
     String? roomNo,
     String? availability,
+    String? targetStatus,
   }) =>
       run(() async {
         if (!approve && (reason ?? '').trim().length < 3) {
-          throw Exception('A rejection reason is required.');
+          throw Exception('A reason is mandatory.');
         }
         final res = await ref.read(bookingRepositoryProvider).decide(
               requestId: id,
@@ -129,20 +140,20 @@ class RequestActionsViewModel extends BusyNotifier {
               reason: reason?.trim(),
               roomNo: roomNo?.trim().isEmpty == true ? null : roomNo?.trim(),
               availability: availability,
+              targetStatus: targetStatus,
             );
         final status = res['status'] as String?;
         var mail = '';
-        if (status == RequestStatus.approved ||
-            status == RequestStatus.rejected) {
+        if (status == 'APPROVED' ||
+            status == RequestStatus.approved ||
+            status == RequestStatus.rejected ||
+            status?.startsWith('REJECTED') == true) {
           mail = await ref
               .read(notificationServiceProvider)
               .notify(id, 'decision');
         }
         _refresh(id);
-        if (!approve) return 'Request rejected. $mail';
-        return status == RequestStatus.approved
-            ? 'Final approval recorded and receipt issued. $mail'
-            : 'Stage approved - forwarded to the next approval authority.';
+        return 'Request updated to ${RequestStatus.label(status ?? (approve ? "approved" : "rejected"))}. $mail';
       });
 
   Future<Outcome> setStatus(String id, String status, {String? reason}) =>
