@@ -97,6 +97,6 @@ const requestStatuses = <String, String>{
 
 const noticeStatuses = <String, String>{
   'draft': 'Draft',
-  'published': 'Published',
-  'archived': 'Archived',
+  'published': 'Publish',
+  'archived': 'Archive',
 };

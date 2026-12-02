@@ -187,12 +187,14 @@ class _NoticeCard extends ConsumerWidget {
                       fontWeight: FontWeight.w700,
                       fontSize: 16,
                       color: AppColors.navy)),
-              if (n.description.isNotEmpty)
-                Text(n.description,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(color: AppColors.muted)),
-              const SizedBox(height: 6),
+              Text(
+                  n.description.trim().isEmpty
+                      ? 'No description provided for this notice.'
+                      : n.description,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(color: AppColors.muted),
+              ),
               Text(
                 'Published ${fmtDate(n.publishDate)}'
                 '${n.expiryDate == null ? '' : ' - expires ${fmtDate(n.expiryDate)}'}'
