@@ -12,6 +12,108 @@ import '../../viewmodels/request_viewmodel.dart';
 import '../../viewmodels/session_viewmodel.dart';
 import 'request_tile.dart';
 
+@visibleForTesting
+List<String> historyStatusesForFilter(String? statusKey) {
+  if (statusKey == null || statusKey.trim().isEmpty) return const [];
+  switch (statusKey.trim().toLowerCase()) {
+    case 'pending':
+      return const [
+        'AWAITING_APPROVAL_EDC',
+        'PENDING_EDC',
+        'SUBMITTED',
+        'PENDING',
+        'pending_edc',
+        'submitted',
+        'pending',
+        'PENDING_DEAN',
+        'AWAITING_APPROVAL',
+        'pending_dean',
+        'awaiting_approval',
+        'APPROVED_BY_DEAN',
+        'DEAN_APPROVED',
+        'dean_approved',
+        'approved_by_dean',
+      ];
+    case 'awaiting_approval':
+    case 'pending_dean':
+    case 'awaiting':
+      return const [
+        'PENDING_DEAN',
+        'AWAITING_APPROVAL',
+        'pending_dean',
+        'awaiting_approval',
+        'APPROVED_BY_DEAN',
+        'DEAN_APPROVED',
+        'dean_approved',
+        'approved_by_dean',
+      ];
+    case 'approved':
+    case 'confirmed':
+      return const ['APPROVED', 'CONFIRMED', 'approved', 'confirmed'];
+    case 'rejected':
+    case 'rejected_by_edc':
+    case 'rejected_by_dean':
+      return const [
+        'REJECTED_BY_EDC',
+        'rejected_by_edc',
+        'REJECTED_BY_DEAN',
+        'rejected_by_dean',
+        'REJECTED',
+        'rejected',
+      ];
+    case 'cancelled':
+    case 'cancelled_by_edc':
+    case 'cancelled_by_dean':
+    case 'cancelled_by_user':
+      return const [
+        'CANCELLED_BY_EDC',
+        'cancelled_by_edc',
+        'CANCELLED_BY_DEAN',
+        'cancelled_by_dean',
+        'cancelled_by_user',
+        'CANCELLED',
+        'cancelled',
+      ];
+    case 'completed':
+      return const ['completed', 'COMPLETED', 'checked_in', 'checked_out'];
+    default:
+      return [statusKey.trim()];
+  }
+}
+
+@visibleForTesting
+String? historyDropdownValue(List<String> statuses) {
+  if (statuses.isEmpty) return null;
+  final upper = statuses.map((s) => s.toUpperCase()).toSet();
+  if (upper.contains('PENDING') ||
+      upper.contains('AWAITING_APPROVAL_EDC') ||
+      upper.contains('PENDING_EDC') ||
+      upper.contains('SUBMITTED')) {
+    return 'pending';
+  }
+  if (upper.contains('AWAITING_APPROVAL') || upper.contains('PENDING_DEAN')) {
+    return 'awaiting_approval';
+  }
+  if (upper.contains('APPROVED') || upper.contains('CONFIRMED')) {
+    return 'approved';
+  }
+  if (upper.contains('REJECTED') ||
+      upper.contains('REJECTED_BY_EDC') ||
+      upper.contains('REJECTED_BY_DEAN')) {
+    return 'rejected';
+  }
+  if (upper.contains('CANCELLED') ||
+      upper.contains('CANCELLED_BY_EDC') ||
+      upper.contains('CANCELLED_BY_DEAN') ||
+      upper.contains('CANCELLED_BY_USER')) {
+    return 'cancelled';
+  }
+  if (upper.contains('COMPLETED')) {
+    return 'completed';
+  }
+  return statuses.length == 1 ? statuses.first : null;
+}
+
 /// Booking history: every status, with search, filters and date range.
 class HistoryView extends ConsumerStatefulWidget {
   const HistoryView({super.key, this.initialStatus});
@@ -40,20 +142,7 @@ class _HistoryViewState extends ConsumerState<HistoryView> {
 
   void _applyStatus(String? s) {
     final n = ref.read(historyFilterProvider.notifier);
-    if (s == null || s.isEmpty) {
-      n.setStatuses(const []);
-      return;
-    }
-    final u = s.toUpperCase();
-    if (u == 'APPROVED' || u == 'CONFIRMED') {
-      n.setStatuses(['APPROVED', 'confirmed', 'approved']);
-    } else if (u == 'REJECTED' || u == 'REJECTED_BY_EDC' || u == 'REJECTED_BY_DEAN') {
-      n.setStatuses(['REJECTED_BY_EDC', 'rejected_by_edc', 'REJECTED_BY_DEAN', 'rejected_by_dean', 'rejected']);
-    } else if (u == 'CANCELLED' || u == 'CANCELLED_BY_EDC' || u == 'CANCELLED_BY_DEAN' || u == 'CANCELLED_BY_USER') {
-      n.setStatuses(['CANCELLED_BY_EDC', 'cancelled_by_edc', 'CANCELLED_BY_DEAN', 'cancelled_by_dean', 'cancelled_by_user', 'cancelled']);
-    } else {
-      n.setStatuses([s]);
-    }
+    n.setStatuses(historyStatusesForFilter(s));
   }
 
   @override
@@ -66,6 +155,11 @@ class _HistoryViewState extends ConsumerState<HistoryView> {
       title: 'Booking history',
       subtitle: 'Search all requests, bookings and decisions',
       actions: [
+        IconButton(
+          tooltip: 'Refresh',
+          icon: const Icon(Icons.refresh),
+          onPressed: () => ref.invalidate(historyRequestsProvider),
+        ),
         if (ref.can(Perm.reportExport))
           PopupMenuButton<ExportFormat>(
             tooltip: 'Export current filter',
@@ -107,16 +201,16 @@ class _HistoryViewState extends ConsumerState<HistoryView> {
                 ),
               ),
               SizedBox(
-                width: 180,
+                width: 190,
                 child: DropdownButtonFormField<String?>(
-                  value: f.statuses.length == 1 ? f.statuses.first : null,
+                  value: historyDropdownValue(f.statuses),
                   decoration: const InputDecoration(labelText: 'Status'),
                   items: [
                     const DropdownMenuItem(value: null, child: Text('All')),
                     for (final e in requestStatuses.entries)
                       DropdownMenuItem(value: e.key, child: Text(e.value)),
                   ],
-                  onChanged: (v) => n.setStatuses(v == null ? const [] : [v]),
+                  onChanged: (v) => n.setStatuses(historyStatusesForFilter(v)),
                 ),
               ),
               SizedBox(

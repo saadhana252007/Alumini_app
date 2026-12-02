@@ -80,8 +80,11 @@ final routerProvider = Provider<GoRouter>((ref) {
             ),
           ),
           GoRoute(
-              path: '/alumni',
-              builder: (_, __) => const AlumniVerificationView()),
+            path: '/alumni',
+            builder: (_, state) => AlumniVerificationView(
+              initialFilter: state.uri.queryParameters['filter'],
+            ),
+          ),
           GoRoute(
               path: '/requests/new',
               builder: (_, __) => const RequestFormView()),

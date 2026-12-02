@@ -3,9 +3,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/constants.dart';
+import '../../core/router/admin_back_handler.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/widgets/common.dart';
 import '../../data/models/profile.dart';
+import '../../viewmodels/admin_viewmodel.dart';
 import '../../viewmodels/session_viewmodel.dart';
 
 class _NavItem {
@@ -236,22 +238,39 @@ class _AdminShellState extends ConsumerState<AdminShell> {
     );
   }
 
+  Widget _iconWithBadge(IconData icon, String path, int alumniBadgeCount,
+      {Color? color}) {
+    if (path != '/alumni' || alumniBadgeCount <= 0) {
+      return Icon(icon, color: color);
+    }
+    return Badge.count(
+      count: alumniBadgeCount,
+      backgroundColor: AppColors.danger,
+      textColor: Colors.white,
+      child: Icon(icon, color: color),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final session = ref.watch(sessionProvider).valueOrNull;
     if (session == null) return const SizedBox.shrink();
+    final counts = ref.watch(alumniFilterCountsProvider);
+    final alumniBadgeCount = counts.pending + counts.claims;
     final items = _items.where((i) => i.visible(session)).toList();
     final index = _indexOf(items);
     final title = items[index].label;
     final width = MediaQuery.sizeOf(context).width;
 
+    final Widget shellBody;
     if (width >= 1100) {
-      return Scaffold(
+      shellBody = Scaffold(
         body: Row(children: [
           _Sidebar(
             items: items,
             selected: index,
             session: session,
+            alumniBadgeCount: alumniBadgeCount,
             onSelect: (i) => context.go(items[i].path),
             onSignOut: _signOut,
           ),
@@ -263,10 +282,8 @@ class _AdminShellState extends ConsumerState<AdminShell> {
           ),
         ]),
       );
-    }
-
-    if (width >= 700) {
-      return Scaffold(
+    } else if (width >= 700) {
+      shellBody = Scaffold(
         appBar: _appBar(session, title, showBrand: true),
         body: Row(children: [
           NavigationRail(
@@ -284,8 +301,9 @@ class _AdminShellState extends ConsumerState<AdminShell> {
             destinations: [
               for (final i in items)
                 NavigationRailDestination(
-                    icon: Icon(i.icon),
-                    selectedIcon: Icon(i.selectedIcon),
+                    icon: _iconWithBadge(i.icon, i.path, alumniBadgeCount),
+                    selectedIcon:
+                        _iconWithBadge(i.selectedIcon, i.path, alumniBadgeCount),
                     label: Text(i.label)),
             ],
           ),
@@ -293,34 +311,47 @@ class _AdminShellState extends ConsumerState<AdminShell> {
           Expanded(child: widget.child),
         ]),
       );
+    } else {
+      // Mobile: first four on the bottom bar, rest under "More".
+      final primary = items.take(4).toList();
+      final secondary = items.skip(4).toList();
+      final onMore = index >= primary.length;
+      shellBody = Scaffold(
+        appBar: _appBar(session, title, showBrand: true),
+        body: widget.child,
+        bottomNavigationBar: NavigationBar(
+          selectedIndex: onMore ? primary.length : index,
+          onDestinationSelected: (i) {
+            if (i == primary.length) {
+              _showMore(secondary);
+            } else {
+              context.go(primary[i].path);
+            }
+          },
+          destinations: [
+            for (final i in primary)
+              NavigationDestination(
+                  icon: _iconWithBadge(i.icon, i.path, alumniBadgeCount),
+                  selectedIcon:
+                      _iconWithBadge(i.selectedIcon, i.path, alumniBadgeCount),
+                  label: i.label),
+            const NavigationDestination(
+                icon: Icon(Icons.more_horiz), label: 'More'),
+          ],
+        ),
+      );
     }
 
-    // Mobile: first four on the bottom bar, rest under "More".
-    final primary = items.take(4).toList();
-    final secondary = items.skip(4).toList();
-    final onMore = index >= primary.length;
-    return Scaffold(
-      appBar: _appBar(session, title, showBrand: true),
-      body: widget.child,
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: onMore ? primary.length : index,
-        onDestinationSelected: (i) {
-          if (i == primary.length) {
-            _showMore(secondary);
-          } else {
-            context.go(primary[i].path);
-          }
-        },
-        destinations: [
-          for (final i in primary)
-            NavigationDestination(
-                icon: Icon(i.icon),
-                selectedIcon: Icon(i.selectedIcon),
-                label: i.label),
-          const NavigationDestination(
-              icon: Icon(Icons.more_horiz), label: 'More'),
-        ],
-      ),
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) async {
+        if (didPop) return;
+        await AdminBackHandler.handleBack(
+          context: context,
+          location: widget.location,
+        );
+      },
+      child: shellBody,
     );
   }
 }
@@ -330,6 +361,7 @@ class _Sidebar extends StatelessWidget {
     required this.items,
     required this.selected,
     required this.session,
+    required this.alumniBadgeCount,
     required this.onSelect,
     required this.onSignOut,
   });
@@ -337,6 +369,7 @@ class _Sidebar extends StatelessWidget {
   final List<_NavItem> items;
   final int selected;
   final AdminSession session;
+  final int alumniBadgeCount;
   final ValueChanged<int> onSelect;
   final VoidCallback onSignOut;
 
@@ -368,32 +401,54 @@ class _Sidebar extends StatelessWidget {
               margin: const EdgeInsets.symmetric(horizontal: 18),
               color: AppColors.gold),
           const SizedBox(height: 10),
-          for (var i = 0; i < items.length; i++)
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
-              child: ListTile(
-                dense: true,
-                selected: i == selected,
-                selectedTileColor: AppColors.navyLight,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(8),
-                  side: i == selected
-                      ? BorderSide(
-                          color: AppColors.gold.withAlpha(90), width: 1)
-                      : BorderSide.none,
+          Expanded(
+            child: ListView.builder(
+              itemCount: items.length,
+              itemBuilder: (_, i) => Padding(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
+                child: ListTile(
+                  dense: true,
+                  selected: i == selected,
+                  selectedTileColor: AppColors.navyLight,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(8),
+                    side: i == selected
+                        ? BorderSide(
+                            color: AppColors.gold.withAlpha(90), width: 1)
+                        : BorderSide.none,
+                  ),
+                  leading: Icon(
+                      i == selected ? items[i].selectedIcon : items[i].icon,
+                      color: i == selected ? AppColors.gold : Colors.white70),
+                  title: Text(items[i].label,
+                      style: TextStyle(
+                          color: i == selected ? Colors.white : Colors.white70,
+                          fontWeight:
+                              i == selected ? FontWeight.w700 : FontWeight.w500)),
+                  trailing: (items[i].path == '/alumni' && alumniBadgeCount > 0)
+                      ? Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 7, vertical: 2),
+                          decoration: BoxDecoration(
+                            color: AppColors.danger,
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: Text(
+                            '$alumniBadgeCount',
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 11,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        )
+                      : null,
+                  onTap: () => onSelect(i),
                 ),
-                leading: Icon(
-                    i == selected ? items[i].selectedIcon : items[i].icon,
-                    color: i == selected ? AppColors.gold : Colors.white70),
-                title: Text(items[i].label,
-                    style: TextStyle(
-                        color: i == selected ? Colors.white : Colors.white70,
-                        fontWeight:
-                            i == selected ? FontWeight.w700 : FontWeight.w500)),
-                onTap: () => onSelect(i),
               ),
             ),
-          const Spacer(),
+          ),
           Container(
             margin: const EdgeInsets.all(12),
             padding: const EdgeInsets.all(12),

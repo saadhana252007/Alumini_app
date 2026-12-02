@@ -32,16 +32,16 @@ class RequestStatus {
       case 'AWAITING_APPROVAL_EDC':
       case 'PENDING_EDC':
       case 'PENDING':
-        return 'Awaiting EDC Approval';
+        return 'Pending EDC';
       case 'AWAITING_APPROVAL':
       case 'PENDING_DEAN':
-        return 'Pending Dean Approval';
+        return 'Pending Dean';
       case 'APPROVED_BY_DEAN':
       case 'DEAN_APPROVED':
-        return 'Dean Approved (Needs Final EDC Approval)';
+        return 'Dean Approved';
       case 'APPROVED':
       case 'CONFIRMED':
-        return 'Approved & Confirmed';
+        return 'Approved';
       case 'REJECTED_BY_EDC':
       case 'REJECTED':
         return 'Rejected by EDC';
@@ -453,6 +453,15 @@ class AuditEntry {
         return 'Simulated payment recorded (${details['reference'] ?? ''})';
       case 'report.exported':
         return 'Report exported (${details['report'] ?? ''})';
+      case 'alumni.verification':
+      case 'alumni_verification':
+        final who = details['full_name'] ?? 'Alumnus';
+        final st = details['status'] ?? 'updated';
+        return '$who verification marked $st';
+      case 'alumni.duplicate_resolved':
+        return 'Duplicate review: ${details['action'] ?? 'resolved'}';
+      case 'alumni.claim_decided':
+        return 'Admission claim (${details['admission_no'] ?? ''}) ${details['status'] ?? 'decided'}';
       default:
         final parts = action.split('.');
         return parts.length == 2

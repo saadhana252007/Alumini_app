@@ -1,5 +1,4 @@
-import 'dart:typed_data';
-
+import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/utils/formatters.dart';
@@ -69,11 +68,23 @@ class NoticeRepository {
     return path;
   }
 
+  @visibleForTesting
+  static String normalizeStoragePath(String path) => path
+      .trim()
+      .replaceFirst(RegExp(r'^/+'), '')
+      .replaceFirst(RegExp(r'^notices/'), '');
+
   Future<void> removeImage(String path) async {
+    final clean = normalizeStoragePath(path);
+    if (clean.isEmpty) return;
     try {
-      await _c.storage.from(_bucket).remove([path]);
-    } catch (_) {
-      // Orphaned files are harmless; DB row is the source of truth.
+      await _c.storage.from(_bucket).remove([clean]);
+    } on StorageException catch (e) {
+      final msg = e.message.toLowerCase();
+      if (e.statusCode == '404' || msg.contains('not found')) {
+        return;
+      }
+      rethrow;
     }
   }
 
@@ -90,4 +101,14 @@ class NoticeRepository {
 
   Future<void> setStatus(String id, String status) =>
       update(id, {'status': status});
+
+  /// Permanently removes the attached poster/image (if any) from Storage and
+  /// deletes the notice record from Supabase.
+  Future<void> delete(Notice notice) async {
+    final imagePath = notice.imagePath;
+    if (imagePath != null && imagePath.trim().isNotEmpty) {
+      await removeImage(imagePath);
+    }
+    await _c.from('notices').delete().eq('id', notice.id);
+  }
 }

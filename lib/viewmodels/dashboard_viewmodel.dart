@@ -27,16 +27,26 @@ final dashboardProvider =
   final repo = ref.watch(dashboardRepositoryProvider);
   final client = ref.watch(supabaseClientProvider);
 
-  // Set up realtime listener on booking_requests table so changes immediately refresh dashboard
+  // Realtime listeners on booking_requests, profiles & admission_number_claims
   final channel = client
-      .channel('public:booking_requests_dashboard')
+      .channel('public:admin_dashboard_realtime')
       .onPostgresChanges(
         event: PostgresChangeEvent.all,
         schema: 'public',
         table: 'booking_requests',
-        callback: (_) {
-          ref.invalidateSelf();
-        },
+        callback: (_) => ref.invalidateSelf(),
+      )
+      .onPostgresChanges(
+        event: PostgresChangeEvent.all,
+        schema: 'public',
+        table: 'profiles',
+        callback: (_) => ref.invalidateSelf(),
+      )
+      .onPostgresChanges(
+        event: PostgresChangeEvent.all,
+        schema: 'public',
+        table: 'admission_number_claims',
+        callback: (_) => ref.invalidateSelf(),
       )
       .subscribe();
 

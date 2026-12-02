@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../core/providers.dart';
 import '../data/models/booking.dart';
@@ -89,15 +90,41 @@ final historyFilterProvider =
               query: '',
             )));
 
+void _subscribeToBookingChanges(Ref ref, String channelName) {
+  try {
+    final client = ref.read(supabaseClientProvider);
+    final channel = client
+        .channel(channelName)
+        .onPostgresChanges(
+          event: PostgresChangeEvent.all,
+          schema: 'public',
+          table: 'booking_requests',
+          callback: (_) => ref.invalidateSelf(),
+        )
+        .subscribe();
+    ref.onDispose(() {
+      try {
+        client.removeChannel(channel);
+      } catch (_) {}
+    });
+  } catch (_) {}
+}
+
 final incomingRequestsProvider =
-    FutureProvider.autoDispose<List<BookingRequest>>((ref) => ref
-        .watch(bookingRepositoryProvider)
-        .list(ref.watch(incomingFilterProvider)));
+    FutureProvider.autoDispose<List<BookingRequest>>((ref) {
+  _subscribeToBookingChanges(ref, 'admin_incoming_bookings');
+  return ref
+      .watch(bookingRepositoryProvider)
+      .list(ref.watch(incomingFilterProvider));
+});
 
 final historyRequestsProvider =
-    FutureProvider.autoDispose<List<BookingRequest>>((ref) => ref
-        .watch(bookingRepositoryProvider)
-        .list(ref.watch(historyFilterProvider)));
+    FutureProvider.autoDispose<List<BookingRequest>>((ref) {
+  _subscribeToBookingChanges(ref, 'admin_history_bookings');
+  return ref
+      .watch(bookingRepositoryProvider)
+      .list(ref.watch(historyFilterProvider));
+});
 
 final requestDetailProvider = FutureProvider.autoDispose
     .family<RequestDetail, String>(

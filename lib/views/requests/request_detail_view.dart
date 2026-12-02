@@ -92,7 +92,7 @@ class _Body extends ConsumerWidget {
       final ok = await confirmDialog(
         context,
         title: 'Dean Approval',
-        message: 'Approve request ${r.reference}? It will be returned to EDC administration for final room allotment and confirmation.',
+        message: 'Approve request ${r.reference}? It will proceed to EDC for room allotment.',
       );
       if (!ok) return;
       final o = await vm.decide(
@@ -106,7 +106,7 @@ class _Body extends ConsumerWidget {
     Future<void> edcFinalApprove() async {
       final res = await showDialog<({String? availability, String roomNo})>(
         context: context,
-        builder: (_) => _ApproveDialog(request: r, stageName: 'Final EDC Room Allotment & Confirmation'),
+        builder: (_) => _ApproveDialog(request: r, stageName: 'EDC Room Allotment & Confirmation'),
       );
       if (res == null) return;
       final o = await vm.decide(
@@ -230,19 +230,19 @@ class _Body extends ConsumerWidget {
             ),
           const SizedBox(height: 12),
           Wrap(spacing: 10, runSpacing: 10, children: [
-            // Stage 1 (EDC): Exactly two actions -> Approve (Forward to Dean) & Reject
+            // Stage 1 (EDC): Exactly two actions -> Forward to Dean & Reject
             if (isEdc && isAwaitingEdc) ...[
               FilledButton.icon(
                   onPressed: busy ? null : forwardToDean,
-                  icon: const Icon(Icons.check),
-                  label: const Text('Approve')),
+                  icon: const Icon(Icons.arrow_forward),
+                  label: const Text('Forward to Dean')),
               OutlinedButton.icon(
                   onPressed: busy ? null : reject,
                   icon: const Icon(Icons.close),
                   label: const Text('Reject')),
             ],
 
-            // Stage 2 (Dean): Exactly two actions -> Approve (Send to EDC) & Reject
+            // Stage 2 (Dean): Exactly two actions -> Approve & Reject
             if (isDean && isPendingDean) ...[
               FilledButton.icon(
                   onPressed: busy ? null : deanApprove,
@@ -254,12 +254,12 @@ class _Body extends ConsumerWidget {
                   label: const Text('Reject')),
             ],
 
-            // Stage 3 (EDC Final): Exactly two actions -> Approve (Final Allotment & Confirmation) & Reject
+            // Stage 3 (EDC Confirmation after Dean Approval): Approve Booking & Reject
             if (isEdc && isDeanApproved) ...[
               FilledButton.icon(
                   onPressed: busy ? null : edcFinalApprove,
-                  icon: const Icon(Icons.check),
-                  label: const Text('Approve')),
+                  icon: const Icon(Icons.verified),
+                  label: const Text('Confirm & Allot')),
               OutlinedButton.icon(
                   onPressed: busy ? null : reject,
                   icon: const Icon(Icons.close),
@@ -291,7 +291,7 @@ class _Body extends ConsumerWidget {
                     : (isPendingDean
                         ? 'With Dean for executive review.'
                         : (isDeanApproved
-                            ? 'Dean approved: waiting for EDC final room allotment.'
+                            ? 'Dean approved — awaiting EDC room allotment.'
                             : 'In workflow review.')),
                 style: const TextStyle(color: AppColors.muted, fontWeight: FontWeight.w500),
               ),

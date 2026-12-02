@@ -39,7 +39,7 @@ class AdminView extends ConsumerWidget {
           const SizedBox(height: 12),
           const Expanded(
             child: TabBarView(children: [
-              AlumniVerificationView(),
+              AlumniVerificationView(embedded: true),
               _AccountsTab(),
               _PermissionsTab(),
               _WorkflowTab(),

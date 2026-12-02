@@ -9,6 +9,74 @@ import '../../viewmodels/request_viewmodel.dart';
 import '../../viewmodels/session_viewmodel.dart';
 import 'request_tile.dart';
 
+@visibleForTesting
+List<String> incomingStatusesForStage(String? stage) {
+  final u = (stage ?? '').trim().toUpperCase();
+  if (u == 'PENDING' || u == 'AWAITING_APPROVAL_EDC' || u == 'PENDING_EDC' || u == 'SUBMITTED') {
+    return const [
+      'AWAITING_APPROVAL_EDC',
+      'PENDING_EDC',
+      'SUBMITTED',
+      'PENDING',
+      'pending_edc',
+      'submitted',
+      'pending',
+    ];
+  }
+  if (u == 'PENDING_DEAN' || u == 'AWAITING' || u == 'AWAITING_APPROVAL') {
+    return const [
+      'PENDING_DEAN',
+      'AWAITING_APPROVAL',
+      'pending_dean',
+      'awaiting_approval',
+    ];
+  }
+  if (u == 'DEAN_APPROVED' || u == 'APPROVED_BY_DEAN') {
+    return const [
+      'APPROVED_BY_DEAN',
+      'DEAN_APPROVED',
+      'dean_approved',
+      'approved_by_dean',
+    ];
+  }
+  return const [
+    'AWAITING_APPROVAL_EDC',
+    'PENDING_EDC',
+    'SUBMITTED',
+    'PENDING',
+    'pending_edc',
+    'submitted',
+    'pending',
+    'PENDING_DEAN',
+    'AWAITING_APPROVAL',
+    'pending_dean',
+    'awaiting_approval',
+    'APPROVED_BY_DEAN',
+    'DEAN_APPROVED',
+    'dean_approved',
+    'approved_by_dean',
+  ];
+}
+
+@visibleForTesting
+String incomingStageDropdownValue(List<String> statuses) {
+  if (statuses.isEmpty) return 'all';
+  final upper = statuses.map((s) => s.toUpperCase()).toSet();
+  final hasEdc = upper.contains('AWAITING_APPROVAL_EDC') ||
+      upper.contains('PENDING_EDC') ||
+      upper.contains('PENDING') ||
+      upper.contains('SUBMITTED');
+  final hasDean =
+      upper.contains('PENDING_DEAN') || upper.contains('AWAITING_APPROVAL');
+  final hasDeanApproved =
+      upper.contains('APPROVED_BY_DEAN') || upper.contains('DEAN_APPROVED');
+  final stageCount = (hasEdc ? 1 : 0) + (hasDean ? 1 : 0) + (hasDeanApproved ? 1 : 0);
+  if (stageCount != 1) return 'all';
+  if (hasEdc) return 'pending_edc';
+  if (hasDean) return 'pending_dean';
+  return 'dean_approved';
+}
+
 /// Incoming requests: Pending + Awaiting Approval.
 class RequestsView extends ConsumerStatefulWidget {
   const RequestsView({super.key, this.initialStatus});
@@ -37,26 +105,7 @@ class _RequestsViewState extends ConsumerState<RequestsView> {
 
   void _applyStatus(String? s) {
     final notifier = ref.read(incomingFilterProvider.notifier);
-    final u = (s ?? '').toUpperCase();
-    if (u == 'PENDING' || u == 'AWAITING_APPROVAL_EDC' || u == 'PENDING_EDC') {
-      notifier.setStatuses(['AWAITING_APPROVAL_EDC', 'pending_edc', 'submitted', 'pending']);
-    } else if (u == 'PENDING_DEAN' || u == 'AWAITING') {
-      notifier.setStatuses(['PENDING_DEAN', 'pending_dean', 'awaiting_approval']);
-    } else if (u == 'DEAN_APPROVED' || u == 'APPROVED_BY_DEAN') {
-      notifier.setStatuses(['APPROVED_BY_DEAN', 'dean_approved']);
-    } else {
-      notifier.setStatuses([
-        'AWAITING_APPROVAL_EDC',
-        'pending_edc',
-        'submitted',
-        'pending',
-        'PENDING_DEAN',
-        'pending_dean',
-        'awaiting_approval',
-        'APPROVED_BY_DEAN',
-        'dean_approved',
-      ]);
-    }
+    notifier.setStatuses(incomingStatusesForStage(s));
   }
 
   @override
@@ -69,6 +118,11 @@ class _RequestsViewState extends ConsumerState<RequestsView> {
       title: 'Incoming requests',
       subtitle: 'Requisitions pending or awaiting approval',
       actions: [
+        IconButton(
+          tooltip: 'Refresh requests',
+          icon: const Icon(Icons.refresh),
+          onPressed: () => ref.invalidate(incomingRequestsProvider),
+        ),
         if (ref.can(Perm.requestCreate))
           FilledButton.icon(
             onPressed: () => context.go('/requests/new'),
@@ -103,14 +157,7 @@ class _RequestsViewState extends ConsumerState<RequestsView> {
           SizedBox(
             width: 220,
             child: DropdownButtonFormField<String>(
-              value: () {
-                if (filter.statuses.isEmpty) return 'all';
-                final first = filter.statuses.first.toUpperCase();
-                if (first == 'AWAITING_APPROVAL_EDC' || first == 'PENDING_EDC' || first == 'PENDING') return 'pending_edc';
-                if (first == 'PENDING_DEAN' || first == 'AWAITING_APPROVAL') return 'pending_dean';
-                if (first == 'APPROVED_BY_DEAN' || first == 'DEAN_APPROVED') return 'dean_approved';
-                return 'all';
-              }(),
+              value: incomingStageDropdownValue(filter.statuses),
               decoration: const InputDecoration(labelText: 'Stage'),
               items: const [
                 DropdownMenuItem(value: 'all', child: Text('All open')),
@@ -118,22 +165,8 @@ class _RequestsViewState extends ConsumerState<RequestsView> {
                 DropdownMenuItem(value: 'pending_dean', child: Text('Pending Dean')),
                 DropdownMenuItem(value: 'dean_approved', child: Text('Dean Approved')),
               ],
-              onChanged: (v) => notifier.setStatuses(switch (v) {
-                'pending_edc' => const ['AWAITING_APPROVAL_EDC', 'pending_edc', 'submitted', 'pending'],
-                'pending_dean' => const ['PENDING_DEAN', 'pending_dean', 'awaiting_approval'],
-                'dean_approved' => const ['APPROVED_BY_DEAN', 'dean_approved'],
-                _ => const [
-                  'AWAITING_APPROVAL_EDC',
-                  'pending_edc',
-                  'submitted',
-                  'pending',
-                  'PENDING_DEAN',
-                  'pending_dean',
-                  'awaiting_approval',
-                  'APPROVED_BY_DEAN',
-                  'dean_approved',
-                ],
-              }),
+              onChanged: (v) =>
+                  notifier.setStatuses(incomingStatusesForStage(v)),
             ),
           ),
         ]),
@@ -160,10 +193,14 @@ class _RequestList extends StatelessWidget {
       isEmpty: (l) => l.isEmpty,
       emptyMessage: 'No requests to review.',
       emptyIcon: Icons.fact_check_outlined,
-      data: (l) => ListView.builder(
-        padding: const EdgeInsets.only(bottom: 24),
-        itemCount: l.length,
-        itemBuilder: (_, i) => RequestTile(request: l[i]),
+      data: (l) => RefreshIndicator(
+        onRefresh: () async => onRetry(),
+        child: ListView.builder(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: const EdgeInsets.only(bottom: 24),
+          itemCount: l.length,
+          itemBuilder: (_, i) => RequestTile(request: l[i]),
+        ),
       ),
     );
   }

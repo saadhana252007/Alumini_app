@@ -99,7 +99,15 @@ class ReportRepository {
       var q = _c.from('booking_requests').select('''
         id, reference, visitor_name, room_type, status, rejection_reason, allotted_room_no,
         updated_at, created_at
-      ''').inFilter('status', ['approved', 'rejected']);
+      ''').inFilter('status', [
+        'APPROVED',
+        'CONFIRMED',
+        'APPROVED_BY_DEAN',
+        'REJECTED_BY_EDC',
+        'REJECTED_BY_DEAN',
+        'approved',
+        'rejected',
+      ]);
 
       if (from != null) {
         q = q.gte(
@@ -156,10 +164,11 @@ class ReportRepository {
   }) async {
     try {
       var q = _c.from('profiles').select('''
-        id, full_name, email, admission_no, contact_no, whatsapp_no,
-        department_id, batch_year, current_position, organisation,
-        city, state, verification_status, created_at, possible_duplicate_of
-      ''');
+        id, full_name, email, role, admission_no, contact_no, whatsapp_no,
+        department_id, course_name, course_custom, branch_name, branch_custom,
+        batch_year, current_position, organisation, city, state, pincode,
+        verification_status, created_at, possible_duplicate_of
+      ''').eq('role', 'alumni');
 
       if (from != null) {
         q = q.gte('created_at',
@@ -171,10 +180,7 @@ class ReportRepository {
       }
 
       final list = await q.order('created_at', ascending: false);
-      final all = _rows(list).where((r) =>
-          r['role'] == 'alumni' ||
-          r['verification_status'] != null ||
-          r['admission_no'] != null).toList();
+      final all = _rows(list);
 
       if (status == null || status == 'all' || status.isEmpty) {
         return all;

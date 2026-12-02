@@ -144,6 +144,10 @@ class _QuickActions extends StatelessWidget {
             onPressed: () => context.go('/requests'),
             icon: const Icon(Icons.fact_check_outlined),
             label: const Text('Review requests')),
+      OutlinedButton.icon(
+          onPressed: () => context.go('/alumni?filter=pending'),
+          icon: const Icon(Icons.verified_user_outlined),
+          label: const Text('Verify alumni')),
       if (ref.can(Perm.noticeManage))
         OutlinedButton.icon(
             onPressed: () => context.go('/notices/new'),
@@ -178,19 +182,27 @@ class _StatGrid extends StatelessWidget {
           _Stat('Pending requests', stats['pending'] ?? 0, Icons.hourglass_top,
               AppColors.warning, '/requests?status=pending_edc'),
           _Stat('Forwarded to Dean', stats['forwarded_dean'] ?? 0, Icons.forward_to_inbox,
-              AppColors.info, '/requests?status=pending_dean'),
+              AppColors.warning, '/requests?status=pending_dean'),
           _Stat('Dean Approved', stats['dean_approved'] ?? 0, Icons.verified_outlined,
-              AppColors.gold, '/requests?status=dean_approved'),
+              AppColors.warning, '/requests?status=dean_approved'),
         ] else ...[
           _Stat('Pending with Dean', stats['pending'] ?? 0, Icons.gavel,
-              AppColors.info, '/requests?status=pending_dean'),
+              AppColors.warning, '/requests?status=pending_dean'),
         ],
         _Stat('Approved bookings', stats['approved'] ?? 0, Icons.check_circle,
             AppColors.success, '/history?status=approved'),
         _Stat('Rejected requests', stats['rejected'] ?? 0, Icons.cancel,
             AppColors.danger, '/history?status=rejected'),
         _Stat('Cancelled requests', stats['cancelled'] ?? 0, Icons.block,
-            AppColors.navyLight, '/history?status=cancelled'),
+            AppColors.muted, '/history?status=cancelled'),
+      ],
+      if (!isDean) ...[
+        _Stat('Pending alumni', stats['pending_alumni'] ?? 0,
+            Icons.how_to_reg_outlined, AppColors.warning, '/alumni?filter=pending'),
+        _Stat('Duplicate flags', stats['duplicate_alumni'] ?? 0,
+            Icons.warning_amber_outlined, AppColors.warning, '/alumni?filter=duplicates'),
+        _Stat('Admission claims', stats['pending_claims'] ?? 0,
+            Icons.assignment_ind_outlined, AppColors.navy, '/alumni?filter=claims'),
       ],
     ];
 

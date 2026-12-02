@@ -192,7 +192,7 @@ serve(async (req) => {
     const { data: emailMatch } = await supabaseAdmin
       .from("profiles")
       .select("id, email")
-      .or(`email_normalized.eq.${emailNorm},email.ilike.${emailNorm},alt_email_normalized.eq.${emailNorm}`)
+      .or(`email_normalized.eq.${emailNorm},email.ilike.${emailNorm}`)
       .maybeSingle();
 
     if (emailMatch) {
@@ -211,7 +211,7 @@ serve(async (req) => {
     const { data: phoneMatch } = await supabaseAdmin
       .from("profiles")
       .select("id, email, contact_no, contact_e164")
-      .or(`contact_e164.eq.${phoneE164},contact_no.eq.${contactNo.trim()},alt_phone_e164.eq.${phoneE164}`)
+      .or(`contact_e164.eq.${phoneE164},contact_no.eq.${contactNo.trim()}`)
       .maybeSingle();
 
     if (phoneMatch) {
@@ -228,49 +228,7 @@ serve(async (req) => {
       );
     }
 
-    // 3. ALT_EMAIL_EXISTS
-    if (altEmailNorm) {
-      const { data: altEmailMatch } = await supabaseAdmin
-        .from("profiles")
-        .select("id, email")
-        .or(`email_normalized.eq.${altEmailNorm},alt_email_normalized.eq.${altEmailNorm}`)
-        .maybeSingle();
-
-      if (altEmailMatch) {
-        return new Response(
-          JSON.stringify({
-            ok: false,
-            code: "ALT_EMAIL_EXISTS",
-            field: "alt_email",
-            message: "This alternate email is already linked to an existing account.",
-          }),
-          { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
-        );
-      }
-    }
-
-    // 4. ALT_PHONE_EXISTS
-    if (altPhoneE164) {
-      const { data: altPhoneMatch } = await supabaseAdmin
-        .from("profiles")
-        .select("id, email")
-        .or(`contact_e164.eq.${altPhoneE164},alt_phone_e164.eq.${altPhoneE164}`)
-        .maybeSingle();
-
-      if (altPhoneMatch) {
-        return new Response(
-          JSON.stringify({
-            ok: false,
-            code: "ALT_PHONE_EXISTS",
-            field: "alt_phone",
-            message: "This alternate phone number is already linked to an existing account.",
-          }),
-          { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
-        );
-      }
-    }
-
-    // 5. ADMISSION_NO_CLAIMED (Only checked if admissionNo was provided)
+    // 3. ADMISSION_NO_CLAIMED (Only checked if admissionNo was provided)
     if (admNorm) {
       const { data: admMatch } = await supabaseAdmin
         .from("profiles")
@@ -323,19 +281,6 @@ serve(async (req) => {
           duplicateReviewStatus = "pending";
           verificationStatus = "pending";
         }
-      }
-    }
-
-    // Auto-verify if admission number is authenticated in the official registry
-    if (!possibleDuplicateOf && admNorm) {
-      const { data: regMatch } = await supabaseAdmin
-        .from("alumni_registry")
-        .select("id, full_name, batch_year, department_code")
-        .eq("admission_no", admNorm)
-        .maybeSingle();
-
-      if (regMatch) {
-        verificationStatus = "verified";
       }
     }
 

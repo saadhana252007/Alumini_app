@@ -233,23 +233,37 @@ class StatusChip extends StatelessWidget {
   final String? label;
 
   static Color colorFor(String s) {
-    switch (s) {
+    switch (s.trim().toLowerCase()) {
       case 'approved':
+      case 'confirmed':
+      case 'verified':
       case 'published':
+      case 'completed':
+      case 'checked_in':
+      case 'checked_out':
       case 'simulated_success':
         return AppColors.success;
       case 'rejected':
+      case 'rejected_by_edc':
+      case 'rejected_by_dean':
       case 'simulated_failed':
         return AppColors.danger;
-      case 'awaiting_approval':
-        return AppColors.info;
-      case 'pending':
-      case 'draft':
-        return AppColors.warning;
-      case 'completed':
-        return AppColors.navyLight;
-      default:
+      case 'cancelled':
+      case 'cancelled_by_user':
+      case 'cancelled_by_edc':
+      case 'cancelled_by_dean':
         return AppColors.muted;
+      case 'submitted':
+      case 'pending':
+      case 'pending_edc':
+      case 'awaiting_approval_edc':
+      case 'awaiting_approval':
+      case 'pending_dean':
+      case 'approved_by_dean':
+      case 'dean_approved':
+      case 'draft':
+      default:
+        return AppColors.warning;
     }
   }
 
@@ -272,10 +286,14 @@ class StatusChip extends StatelessWidget {
             margin: const EdgeInsets.only(right: 6),
             decoration: BoxDecoration(color: c, shape: BoxShape.circle),
           ),
-          Text(
-            label ?? RequestStatus.label(status),
-            style:
-                TextStyle(color: c, fontWeight: FontWeight.w700, fontSize: 12),
+          Flexible(
+            child: Text(
+              label ?? RequestStatus.label(status),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style:
+                  TextStyle(color: c, fontWeight: FontWeight.w700, fontSize: 12),
+            ),
           ),
         ],
       ),
@@ -426,7 +444,8 @@ Future<TimeOfDay?> showTimeOfDay(BuildContext context, DateTime? initial) =>
 Future<bool> confirmDialog(BuildContext context,
     {required String title,
     required String message,
-    String confirm = 'Confirm'}) async {
+    String confirm = 'Confirm',
+    bool danger = false}) async {
   final r = await showDialog<bool>(
     context: context,
     builder: (ctx) => AlertDialog(
@@ -437,7 +456,11 @@ Future<bool> confirmDialog(BuildContext context,
             onPressed: () => Navigator.pop(ctx, false),
             child: const Text('Cancel')),
         FilledButton(
-            onPressed: () => Navigator.pop(ctx, true), child: Text(confirm)),
+            style: danger
+                ? FilledButton.styleFrom(backgroundColor: AppColors.danger)
+                : null,
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text(confirm)),
       ],
     ),
   );

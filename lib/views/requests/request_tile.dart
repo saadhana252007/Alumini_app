@@ -28,60 +28,75 @@ class RequestTile extends StatelessWidget {
           padding: const EdgeInsets.all(14),
           child:
               Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Row(children: [
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                decoration: BoxDecoration(
-                  color: r.isSah
-                      ? const Color(0xFFC9A24B).withAlpha(40)
-                      : const Color(0xFF0B2545).withAlpha(25),
-                  borderRadius: BorderRadius.circular(4),
-                  border: Border.all(
-                    color: r.isSah
-                        ? const Color(0xFFC9A24B)
-                        : const Color(0xFF0B2545),
-                    width: 0.8,
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                Expanded(
+                  child: Wrap(
+                    spacing: 8,
+                    runSpacing: 6,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 6, vertical: 2),
+                        decoration: BoxDecoration(
+                          color: r.isSah
+                              ? const Color(0xFFC9A24B).withAlpha(40)
+                              : const Color(0xFF0B2545).withAlpha(25),
+                          borderRadius: BorderRadius.circular(4),
+                          border: Border.all(
+                            color: r.isSah
+                                ? const Color(0xFFC9A24B)
+                                : const Color(0xFF0B2545),
+                            width: 0.8,
+                          ),
+                        ),
+                        child: Text(
+                          r.isSah ? 'SAH' : 'EDC',
+                          style: TextStyle(
+                            fontWeight: FontWeight.w800,
+                            fontSize: 10,
+                            color: r.isSah
+                                ? const Color(0xFF8E6A1B)
+                                : const Color(0xFF0B2545),
+                          ),
+                        ),
+                      ),
+                      Text(
+                        r.reference,
+                        style: const TextStyle(
+                            fontWeight: FontWeight.w800, color: AppColors.navy),
+                      ),
+                      if (r.isBookedForSomeoneElse)
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 6, vertical: 1.5),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFF3EFE6),
+                            borderRadius: BorderRadius.circular(4),
+                            border: Border.all(
+                                color: const Color(0xFFC9A24B), width: 0.8),
+                          ),
+                          child: const Text(
+                            'Guest Stay',
+                            style: TextStyle(
+                              fontWeight: FontWeight.w700,
+                              fontSize: 9.5,
+                              color: Color(0xFF0B2545),
+                            ),
+                          ),
+                        ),
+                    ],
                   ),
                 ),
-                child: Text(
-                  r.isSah ? 'SAH' : 'EDC',
-                  style: TextStyle(
-                    fontWeight: FontWeight.w800,
-                    fontSize: 10,
-                    color: r.isSah
-                        ? const Color(0xFF8E6A1B)
-                        : const Color(0xFF0B2545),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Text(r.reference,
-                  style: const TextStyle(
-                      fontWeight: FontWeight.w800, color: AppColors.navy)),
-              if (r.isBookedForSomeoneElse) ...[
-                const SizedBox(width: 6),
-                Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFF3EFE6),
-                    borderRadius: BorderRadius.circular(4),
-                    border: Border.all(
-                        color: const Color(0xFFC9A24B), width: 0.8),
-                  ),
-                  child: const Text(
-                    'Guest Stay',
-                    style: TextStyle(
-                      fontWeight: FontWeight.w700,
-                      fontSize: 9.5,
-                      color: Color(0xFF0B2545),
-                    ),
-                  ),
+                const SizedBox(width: 8),
+                Flexible(
+                  flex: 0,
+                  child: StatusChip(r.status),
                 ),
               ],
-              const Spacer(),
-              StatusChip(r.status),
-            ]),
+            ),
             const SizedBox(height: 6),
             Text(
               r.isBookedForSomeoneElse

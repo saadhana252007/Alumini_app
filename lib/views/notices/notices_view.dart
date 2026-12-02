@@ -49,6 +49,7 @@ class NoticesView extends ConsumerWidget {
               SizedBox(
                 width: 180,
                 child: DropdownButtonFormField<String?>(
+                  isExpanded: true,
                   value: filter.status,
                   decoration: const InputDecoration(labelText: 'Status'),
                   items: [
@@ -62,12 +63,16 @@ class NoticesView extends ConsumerWidget {
               SizedBox(
                 width: 200,
                 child: DropdownButtonFormField<String?>(
+                  isExpanded: true,
                   value: filter.category,
                   decoration: const InputDecoration(labelText: 'Category'),
                   items: [
                     const DropdownMenuItem(value: null, child: Text('All')),
                     for (final c in noticeCategories)
-                      DropdownMenuItem(value: c, child: Text(c)),
+                      DropdownMenuItem(
+                        value: c,
+                        child: Text(c, overflow: TextOverflow.ellipsis),
+                      ),
                   ],
                   onChanged: notifier.setCategory,
                 ),
@@ -109,6 +114,22 @@ class _NoticeCard extends ConsumerWidget {
 
     Future<void> change(String status) async {
       final o = await vm.setStatus(n, status);
+      if (context.mounted) showOutcome(context, o);
+    }
+
+    Future<void> deleteNotice() async {
+      final hasImage = n.imagePath != null && n.imagePath!.trim().isNotEmpty;
+      final confirmed = await confirmDialog(
+        context,
+        title: 'Delete Notice',
+        message: hasImage
+            ? 'Permanently delete "${n.title}" and remove its attached image file from storage? This cannot be undone.'
+            : 'Permanently delete "${n.title}"? This cannot be undone.',
+        confirm: 'Delete',
+        danger: true,
+      );
+      if (!confirmed) return;
+      final o = await vm.delete(n);
       if (context.mounted) showOutcome(context, o);
     }
 
@@ -192,6 +213,8 @@ class _NoticeCard extends ConsumerWidget {
                     change('draft');
                   case 'archive':
                     change('archived');
+                  case 'delete':
+                    deleteNotice();
                 }
               },
               itemBuilder: (_) => [
@@ -203,6 +226,15 @@ class _NoticeCard extends ConsumerWidget {
                       value: 'unpublish', child: Text('Unpublish')),
                 if (n.status != 'archived')
                   const PopupMenuItem(value: 'archive', child: Text('Archive')),
+                const PopupMenuDivider(),
+                const PopupMenuItem(
+                  value: 'delete',
+                  child: Row(children: [
+                    Icon(Icons.delete_outline, color: AppColors.danger, size: 18),
+                    SizedBox(width: 8),
+                    Text('Delete', style: TextStyle(color: AppColors.danger)),
+                  ]),
+                ),
               ],
             ),
         ]),

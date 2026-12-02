@@ -1,27 +1,123 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../core/providers.dart';
 import '../data/models/booking.dart';
 import '../data/models/profile.dart';
 import '../data/models/tariff.dart';
 import 'busy.dart';
+import 'dashboard_viewmodel.dart';
 
 final profilesProvider = FutureProvider.autoDispose<List<Profile>>(
     (ref) => ref.watch(adminRepositoryProvider).profiles());
 
 final alumniFilterStatusProvider = StateProvider<String>((ref) => 'pending');
+final alumniSearchQueryProvider = StateProvider<String>((ref) => '');
 
-final alumniVerificationsProvider =
+final allAlumniVerificationsProvider =
     FutureProvider.autoDispose<List<AlumniVerificationItem>>((ref) {
-  final status = ref.watch(alumniFilterStatusProvider);
+  final client = ref.watch(supabaseClientProvider);
+  final channel = client
+      .channel('public:profiles_alumni_admin')
+      .onPostgresChanges(
+        event: PostgresChangeEvent.all,
+        schema: 'public',
+        table: 'profiles',
+        callback: (_) => ref.invalidateSelf(),
+      )
+      .subscribe();
+  ref.onDispose(() => client.removeChannel(channel));
+
   return ref
       .watch(adminRepositoryProvider)
-      .fetchAlumniVerifications(status: status);
+      .fetchAlumniVerifications(status: 'all');
+});
+
+final alumniVerificationsProvider =
+    Provider.autoDispose<AsyncValue<List<AlumniVerificationItem>>>((ref) {
+  final allAsync = ref.watch(allAlumniVerificationsProvider);
+  final status = ref.watch(alumniFilterStatusProvider);
+  final query = ref.watch(alumniSearchQueryProvider).trim().toLowerCase();
+
+  return allAsync.whenData((all) {
+    Iterable<AlumniVerificationItem> filtered;
+    if (status == 'all') {
+      filtered = all;
+    } else if (status == 'duplicates') {
+      filtered = all.where((item) =>
+          item.possibleDuplicateOf != null ||
+          item.duplicateReviewStatus == 'pending');
+    } else {
+      filtered = all.where((item) {
+        final s = item.verificationStatus.trim().toLowerCase();
+        if (status == 'pending') {
+          return s == 'pending' || s.isEmpty;
+        }
+        return s == status.toLowerCase();
+      });
+    }
+
+    if (query.isEmpty) return filtered.toList();
+
+    return filtered.where((item) {
+      return item.fullName.toLowerCase().contains(query) ||
+          (item.admissionNo?.toLowerCase().contains(query) ?? false) ||
+          item.email.toLowerCase().contains(query) ||
+          (item.contactNo?.toLowerCase().contains(query) ?? false) ||
+          item.displayCourse.toLowerCase().contains(query) ||
+          item.displayBranch.toLowerCase().contains(query) ||
+          item.displayOrganisation.toLowerCase().contains(query) ||
+          (item.city?.toLowerCase().contains(query) ?? false);
+    }).toList();
+  });
 });
 
 final alumniClaimsProvider =
     FutureProvider.autoDispose<List<AlumniClaimItem>>((ref) {
+  final client = ref.watch(supabaseClientProvider);
+  final channel = client
+      .channel('public:admission_number_claims_admin')
+      .onPostgresChanges(
+        event: PostgresChangeEvent.all,
+        schema: 'public',
+        table: 'admission_number_claims',
+        callback: (_) => ref.invalidateSelf(),
+      )
+      .subscribe();
+  ref.onDispose(() => client.removeChannel(channel));
+
   return ref.watch(adminRepositoryProvider).fetchAlumniClaims();
+});
+
+final alumniFilterCountsProvider = Provider.autoDispose<
+    ({int pending, int duplicates, int claims, int verified, int rejected, int all})>((ref) {
+  final all = ref.watch(allAlumniVerificationsProvider).valueOrNull ?? const [];
+  final claims = ref.watch(alumniClaimsProvider).valueOrNull ?? const [];
+
+  var pending = 0;
+  var duplicates = 0;
+  var verified = 0;
+  var rejected = 0;
+  for (final item in all) {
+    final s = item.verificationStatus.trim().toLowerCase();
+    if (s == 'pending' || s.isEmpty) pending++;
+    if (s == 'verified') verified++;
+    if (s == 'rejected') rejected++;
+    if (item.possibleDuplicateOf != null || item.duplicateReviewStatus == 'pending') {
+      duplicates++;
+    }
+  }
+  final pendingClaims =
+      claims.where((c) => c.status.toLowerCase() == 'pending').length;
+
+  return (
+    pending: pending,
+    duplicates: duplicates,
+    claims: pendingClaims,
+    verified: verified,
+    rejected: rejected,
+    all: all.length,
+  );
 });
 
 final rolePermissionsProvider =
@@ -106,13 +202,24 @@ class AdminActionsViewModel extends BusyNotifier {
         return 'Approval stage removed. It applies to new requests only.';
       });
 
-  Future<Outcome> verifyAlumnus(String id,
-          {required bool approve, String? notes}) =>
+  Future<Outcome> verifyAlumnus(
+    String id, {
+    required bool approve,
+    String? notes,
+    String? fullName,
+    bool hasPendingBranchReview = false,
+  }) =>
       run(() async {
-        await ref
-            .read(adminRepositoryProvider)
-            .verifyAlumnus(id, approve: approve, notes: notes);
-        ref.invalidate(alumniVerificationsProvider);
+        await ref.read(adminRepositoryProvider).verifyAlumnus(
+              id,
+              approve: approve,
+              notes: notes,
+              fullName: fullName,
+              hasPendingBranchReview: hasPendingBranchReview,
+            );
+        ref.invalidate(allAlumniVerificationsProvider);
+        ref.invalidate(dashboardProvider);
+        ref.invalidate(auditLogProvider);
         return approve
             ? 'Alumnus profile verified successfully.'
             : 'Alumnus profile rejected.';
@@ -129,7 +236,9 @@ class AdminActionsViewModel extends BusyNotifier {
               action: action,
               masterProfileId: masterProfileId,
             );
-        ref.invalidate(alumniVerificationsProvider);
+        ref.invalidate(allAlumniVerificationsProvider);
+        ref.invalidate(dashboardProvider);
+        ref.invalidate(auditLogProvider);
         if (action == 'clear') {
           return 'Profile cleared: marked as distinct person (not a duplicate).';
         } else if (action == 'reject') {
@@ -151,6 +260,8 @@ class AdminActionsViewModel extends BusyNotifier {
               notes: notes,
             );
         ref.invalidate(alumniClaimsProvider);
+        ref.invalidate(dashboardProvider);
+        ref.invalidate(auditLogProvider);
         return approve ? 'Claim approved.' : 'Claim rejected.';
       });
 }

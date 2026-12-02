@@ -99,6 +99,13 @@ class NoticeActionsViewModel extends BusyNotifier {
           _ => 'Notice unpublished (draft).',
         };
       });
+
+  Future<Outcome> delete(Notice n) => run(() async {
+        await ref.read(noticeRepositoryProvider).delete(n);
+        _refresh();
+        ref.invalidate(noticeByIdProvider);
+        return 'Notice and attached media deleted permanently.';
+      });
 }
 
 final noticeActionsProvider =

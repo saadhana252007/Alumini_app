@@ -128,10 +128,18 @@ class ReportBuilder {
     final rows = data.map<List<Object?>>((r) {
       final status =
           (r['verification_status'] ?? 'pending').toString().toUpperCase();
+      final course = (r['course_custom'] ?? r['course_name'] ?? '').toString();
+      final branch =
+          (r['branch_custom'] ?? r['branch_name'] ?? r['department_name'] ?? '')
+              .toString();
+      final acad = [
+        if (course.isNotEmpty) course,
+        if (branch.isNotEmpty) branch,
+      ].join(' - ');
       return [
         r['full_name'] ?? '',
         r['admission_no'] ?? '',
-        r['department_name'] ?? r['department_id'] ?? '',
+        acad.isEmpty ? (r['department_id'] ?? '') : acad,
         r['batch_year'] ?? '',
         status,
         r['email'] ?? '',
@@ -148,7 +156,7 @@ class ReportBuilder {
       headers: const [
         'Full Name',
         'Roll / Adm No',
-        'Department',
+        'Course & Branch',
         'Batch',
         'Verification',
         'Email',

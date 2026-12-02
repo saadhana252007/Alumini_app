@@ -24,9 +24,36 @@ class NoticeEditorView extends ConsumerWidget {
           title: 'New notice', backTo: '/notices', child: _NoticeForm());
     }
     final n = ref.watch(noticeByIdProvider(noticeId!));
+    final notice = n.valueOrNull;
     return PageScaffold(
       title: 'Edit notice',
       backTo: '/notices',
+      actions: [
+        if (notice != null)
+          IconButton(
+            tooltip: 'Delete notice permanently',
+            icon: const Icon(Icons.delete_outline, color: AppColors.danger),
+            onPressed: () async {
+              final hasImage =
+                  notice.imagePath != null && notice.imagePath!.trim().isNotEmpty;
+              final confirmed = await confirmDialog(
+                context,
+                title: 'Delete Notice',
+                message: hasImage
+                    ? 'Permanently delete "${notice.title}" and remove its attached image file from storage? This cannot be undone.'
+                    : 'Permanently delete "${notice.title}"? This cannot be undone.',
+                confirm: 'Delete',
+                danger: true,
+              );
+              if (!confirmed) return;
+              final o =
+                  await ref.read(noticeActionsProvider.notifier).delete(notice);
+              if (!context.mounted) return;
+              showOutcome(context, o);
+              if (o.ok) context.go('/notices');
+            },
+          ),
+      ],
       child: AsyncBody<Notice>(
         value: n,
         onRetry: () => ref.invalidate(noticeByIdProvider(noticeId!)),

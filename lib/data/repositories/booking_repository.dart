@@ -15,17 +15,50 @@ class BookingRepository {
       for (final s in f.statuses) {
         final u = s.toUpperCase();
         if (u == 'PENDING' || u == 'PENDING_EDC' || u == 'AWAITING_APPROVAL_EDC' || u == 'SUBMITTED') {
-          expanded.addAll(['AWAITING_APPROVAL_EDC', 'pending_edc', 'submitted', 'pending']);
+          expanded.addAll([
+            'AWAITING_APPROVAL_EDC',
+            'PENDING_EDC',
+            'SUBMITTED',
+            'PENDING',
+            'pending_edc',
+            'submitted',
+            'pending',
+          ]);
         } else if (u == 'PENDING_DEAN' || u == 'AWAITING_APPROVAL' || u == 'AWAITING') {
-          expanded.addAll(['PENDING_DEAN', 'pending_dean', 'awaiting_approval']);
+          expanded.addAll([
+            'PENDING_DEAN',
+            'AWAITING_APPROVAL',
+            'pending_dean',
+            'awaiting_approval',
+          ]);
         } else if (u == 'DEAN_APPROVED' || u == 'APPROVED_BY_DEAN') {
-          expanded.addAll(['APPROVED_BY_DEAN', 'dean_approved']);
+          expanded.addAll([
+            'APPROVED_BY_DEAN',
+            'DEAN_APPROVED',
+            'dean_approved',
+            'approved_by_dean',
+          ]);
         } else if (u == 'APPROVED' || u == 'CONFIRMED') {
-          expanded.addAll(['APPROVED', 'confirmed', 'approved']);
+          expanded.addAll(['APPROVED', 'CONFIRMED', 'confirmed', 'approved']);
         } else if (u == 'REJECTED' || u == 'REJECTED_BY_EDC' || u == 'REJECTED_BY_DEAN') {
-          expanded.addAll(['REJECTED_BY_EDC', 'rejected_by_edc', 'REJECTED_BY_DEAN', 'rejected_by_dean', 'rejected']);
+          expanded.addAll([
+            'REJECTED_BY_EDC',
+            'rejected_by_edc',
+            'REJECTED_BY_DEAN',
+            'rejected_by_dean',
+            'REJECTED',
+            'rejected',
+          ]);
         } else if (u == 'CANCELLED' || u == 'CANCELLED_BY_EDC' || u == 'CANCELLED_BY_DEAN' || u == 'CANCELLED_BY_USER') {
-          expanded.addAll(['CANCELLED_BY_EDC', 'cancelled_by_edc', 'CANCELLED_BY_DEAN', 'cancelled_by_dean', 'cancelled_by_user', 'cancelled']);
+          expanded.addAll([
+            'CANCELLED_BY_EDC',
+            'cancelled_by_edc',
+            'CANCELLED_BY_DEAN',
+            'cancelled_by_dean',
+            'cancelled_by_user',
+            'CANCELLED',
+            'cancelled',
+          ]);
         } else {
           expanded.add(s);
         }
@@ -69,13 +102,16 @@ class BookingRepository {
   Future<RequestDetail> detail(String id) async {
     final req = BookingRequest.fromMap(
         await _c.from('booking_requests').select().eq('id', id).single());
-    final steps = (await _c
-            .from('approval_steps')
-            .select('*, decider:profiles!decided_by(full_name)')
-            .eq('request_id', id)
-            .order('stage_order'))
-        .map(ApprovalStep.fromMap)
-        .toList();
+    var steps = <ApprovalStep>[];
+    try {
+      steps = (await _c
+              .from('approval_steps')
+              .select('*, decider:profiles!decided_by(full_name)')
+              .eq('request_id', id)
+              .order('stage_order'))
+          .map(ApprovalStep.fromMap)
+          .toList();
+    } catch (_) {}
 
     Receipt? receipt;
     var payments = <PaymentRecord>[];
@@ -94,13 +130,16 @@ class BookingRepository {
       // Role without receipt.view simply sees no receipt section.
     }
 
-    final notifications = (await _c
-            .from('notification_logs')
-            .select()
-            .eq('request_id', id)
-            .order('created_at'))
-        .map(NotificationLog.fromMap)
-        .toList();
+    var notifications = <NotificationLog>[];
+    try {
+      notifications = (await _c
+              .from('notification_logs')
+              .select()
+              .eq('request_id', id)
+              .order('created_at'))
+          .map(NotificationLog.fromMap)
+          .toList();
+    } catch (_) {}
 
     var audit = <AuditEntry>[];
     try {
